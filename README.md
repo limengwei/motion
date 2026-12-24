@@ -39,7 +39,7 @@ wails3 dev
 
 ## 本机渲染与 MCP
 
-在启动 Motion 前准备 Node.js、Chrome、FFmpeg、FFprobe 和 HyperFrames CLI（已验证 0.10.69）。若使用本地 npm 安装，可将 `MOTION_HYPERFRAMES_CLI` 指向该安装目录的 `hyperframes/bin/hyperframes.mjs`。可用 `HYPERFRAMES_BROWSER_PATH` 指定已有 Chrome 可执行文件。
+在启动 Motion 前准备 Node.js、Chrome、FFmpeg、FFprobe 和 HyperFrames CLI（已验证 0.10.69）。从仓库的 `bin/motion.exe` 启动时会自动识别项目根目录和 `.verify/` 中的本地 npm 安装。全局安装可运行 `npm install --global hyperframes@0.10.69`。使用其他位置时，可将 `MOTION_HYPERFRAMES_CLI` 指向该安装目录的 `hyperframes/bin/hyperframes.mjs`。可用 `HYPERFRAMES_BROWSER_PATH` 指定已有 Chrome 可执行文件。
 
 桌面应用启动后，客户端通过 Streamable HTTP 连接 `http://127.0.0.1:19428/mcp`。也可用 `motion.exe -headless` 仅启动服务。
 

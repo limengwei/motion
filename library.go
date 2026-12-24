@@ -187,13 +187,6 @@ func (s *Studio) ExportSource(o RenderOptions) (string, error) {
 	}
 	return dir, nil
 }
-func cli() string {
-	if p := os.Getenv("MOTION_HYPERFRAMES_CLI"); p != "" {
-		return p
-	}
-	p, _ := exec.LookPath("hyperframes")
-	return p
-}
 func browser() string {
 	if p := os.Getenv("HYPERFRAMES_BROWSER_PATH"); p != "" {
 		return p
@@ -217,8 +210,12 @@ func (s *Studio) Submit(o RenderOptions) (Task, error) {
 	if _, err := s.resolve(&o); err != nil {
 		return Task{}, err
 	}
+	env := s.Environment()
 	for _, n := range []string{"node", "ffmpeg", "ffprobe", "HyperFrames", "Chromium"} {
-		if s.Environment()[n] == "" {
+		if env[n] == "" {
+			if n == "HyperFrames" {
+				return Task{}, errors.New("未找到 HyperFrames CLI。请运行 npm install --global hyperframes@0.10.69，或将 MOTION_HYPERFRAMES_CLI 指向 hyperframes.mjs，然后重新启动 Motion")
+			}
 			return Task{}, fmt.Errorf("缺少 %s，请检查运行环境", n)
 		}
 	}
@@ -293,13 +290,6 @@ func (s *Studio) render(ctx context.Context, id string, o RenderOptions) (string
 	args := []string{"render", dir, "--output", out, "--format", o.Format, "--fps", fmt.Sprint(o.FPS), "--workers", "1"}
 	if strings.HasSuffix(strings.ToLower(binary), ".mjs") {
 		args = append([]string{binary}, args...)
-		binary = "node"
-	} else if runtime.GOOS == "windows" && strings.HasSuffix(strings.ToLower(binary), ".cmd") {
-		entry := filepath.Join(filepath.Dir(binary), "node_modules", "hyperframes", "bin", "hyperframes.mjs")
-		if _, e := os.Stat(entry); e != nil {
-			return "", errors.New("请将 MOTION_HYPERFRAMES_CLI 指向 hyperframes.mjs")
-		}
-		args = append([]string{entry}, args...)
 		binary = "node"
 	}
 	cmd := exec.CommandContext(ctx, binary, args...)
