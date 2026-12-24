@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Motion 素材包 v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "engine", "catalogId", "id", "name", "category", "description", "tags", "duration", "transparent", "loop", "parameters"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "engine": { "const": "hyperframes" },
+    "catalogId": { "type": "string", "pattern": "^(T|D|A|TR|BG|U|P|G)(0[1-9]|1[0-9]|20)$" },
+    "id": { "type": "string", "pattern": "^(text|data|annotation|transition|background|ui|packaging|shape)\\.[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
+    "name": { "$ref": "#/$defs/nonempty" },
+    "category": { "enum": ["文字", "数据", "标注", "转场", "背景", "UI", "包装", "图形"] },
+    "description": { "$ref": "#/$defs/nonempty" },
+    "tags": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/nonempty" } },
+    "duration": { "type": "number", "exclusiveMinimum": 0, "maximum": 600 },
+    "transparent": { "type": "boolean" },
+    "loop": { "type": "boolean" },
+    "cut": {
+      "type": "object", "additionalProperties": false, "required": ["at", "from", "to"],
+      "properties": { "at": { "$ref": "#/$defs/progress" }, "from": { "$ref": "#/$defs/progress" }, "to": { "$ref": "#/$defs/progress" } }
+    },
+    "parameters": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][A-Za-z0-9]*$", "not": { "enum": ["duration", "constructor", "prototype"] } },
+      "additionalProperties": {
+        "type": "object", "required": ["type", "title", "default", "x-group"],
+        "properties": {
+          "type": { "enum": ["string", "number", "integer", "boolean", "array", "object"] },
+          "title": { "$ref": "#/$defs/nonempty" },
+          "x-group": { "enum": ["basic", "advanced"] }
+        }
+      }
+    }
+  },
+  "allOf": [
+    { "if": { "properties": { "category": { "const": "转场" } } }, "then": { "required": ["cut"] } }
+  ],
+  "$defs": {
+    "nonempty": { "type": "string", "minLength": 1 },
+    "progress": { "type": "number", "minimum": 0, "maximum": 1 }
+  }
+}
