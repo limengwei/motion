@@ -1,0 +1,10 @@
+.task
+.wails
+bin
+frontend/dist
+frontend/node_modules
+/.agents
+
+.verify/
+studio/covers/
+!studio/covers/
