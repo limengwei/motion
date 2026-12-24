@@ -1,0 +1,31 @@
+[
+  {
+    "id": "data.counter",
+    "name": "数字滚动",
+    "category": "数据",
+    "description": "递增数值与进度刻度同步，适合展示销量与增长目标。",
+    "duration": 3,
+    "color": "#68f1d0",
+    "text": "本月销量",
+    "value": 12800
+  },
+  {
+    "id": "packaging.lower-third",
+    "name": "人物介绍条",
+    "category": "包装",
+    "description": "头像、姓名与职位从画面底部依次入场。",
+    "duration": 4,
+    "color": "#b8a4fd",
+    "text": "林   安",
+    "subtitle": "产品设计师"
+  },
+  {
+    "id": "transition.shutters",
+    "name": "双扇门闭合",
+    "category": "转场",
+    "description": "两扇斜切色板合拢并完全遮挡画面，随后揭开下一个镜头。",
+    "duration": 1.5,
+    "color": "#69d3ff",
+    "text": ""
+  }
+]

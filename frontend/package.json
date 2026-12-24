@@ -7,7 +7,10 @@
     "dev": "vite",
     "build:dev": "vue-tsc && vite build --minify false --mode development",
     "build": "vue-tsc && vite build --mode production",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "prebuild": "node ../studio/prepare.mjs",
+    "prebuild:dev": "node ../studio/prepare.mjs",
+    "predev": "node ../studio/prepare.mjs"
   },
   "dependencies": {
     "@wailsio/runtime": "3.1.0",
