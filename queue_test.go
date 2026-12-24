@@ -61,6 +61,17 @@ func TestBatchQueueLifecycle(t *testing.T) {
 	if err := s.finish(ctx, first, o, stage, nil); err != nil {
 		t.Fatal(err)
 	}
+	page, err := s.History(0)
+	if err != nil || len(page.Entries) != 3 || page.Entries[2].Origin != "desktop" || page.Entries[2].CreatedAt == "" || page.Entries[2].State != "completed" {
+		t.Fatalf("batch history %+v, %v", page, err)
+	}
+	var stored string
+	if err := s.db.QueryRow("SELECT fingerprint FROM task_history WHERE task_id=?", first.id).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if fp, err := fileFingerprint(page.Entries[2].Output); err != nil || fp != stored || fp == "" {
+		t.Fatalf("published fingerprint %q, expected %q, err %v", fp, stored, err)
+	}
 
 	second, active, err := s.claim(ctx)
 	if err != nil {

@@ -21,12 +21,24 @@ export function CancelTask(id: string): $CancellablePromise<$models.Task> {
     return $Call.ByID(3641872189, id);
 }
 
+export function DeleteHistory(id: string, recycleOutput: boolean): $CancellablePromise<void> {
+    return $Call.ByID(1643293551, id, recycleOutput);
+}
+
 export function Environment(): $CancellablePromise<{ [_ in string]?: string } | null> {
     return $Call.ByID(1955739767);
 }
 
 export function ExportSource(o: $models.RenderOptions): $CancellablePromise<string> {
     return $Call.ByID(722087581, o);
+}
+
+export function History(before: number): $CancellablePromise<$models.HistoryPage> {
+    return $Call.ByID(3828492570, before);
+}
+
+export function OpenOutputFolder(id: string): $CancellablePromise<void> {
+    return $Call.ByID(4291981655, id);
 }
 
 export function RetryTask(id: string): $CancellablePromise<$models.Task> {

@@ -12,6 +12,22 @@ export interface BatchInput {
     "tasks": RenderOptions[] | null;
 }
 
+export interface HistoryEntry {
+    "id": string;
+    "state": string;
+    "output": string;
+    "detail": string;
+    "cursor": number;
+    "templateId": string;
+    "origin": string;
+    "createdAt": string;
+}
+
+export interface HistoryPage {
+    "entries": HistoryEntry[] | null;
+    "hasMore": boolean;
+}
+
 export interface RenderDefaults {
     "outputDir"?: string;
     "orientation"?: string;

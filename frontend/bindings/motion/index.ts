@@ -9,6 +9,8 @@ export {
 export type {
     Batch,
     BatchInput,
+    HistoryEntry,
+    HistoryPage,
     RenderDefaults,
     RenderOptions,
     Task,

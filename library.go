@@ -69,6 +69,10 @@ type Studio struct {
 }
 
 func openStudio(ctx context.Context, root string) (*Studio, error) {
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return nil, err
 	}
@@ -84,6 +88,12 @@ func openStudio(ctx context.Context, root string) (*Studio, error) {
 	}
 	if err == nil {
 		_, err = db.Exec("CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,state TEXT NOT NULL,input TEXT NOT NULL,output TEXT NOT NULL DEFAULT '',detail TEXT NOT NULL DEFAULT '',attempts INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS batch_items(batch_id TEXT NOT NULL, position INTEGER NOT NULL, task_id TEXT NOT NULL UNIQUE, PRIMARY KEY(batch_id,position))")
+	}
+	if err == nil {
+		_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS task_history (
+			task_id TEXT PRIMARY KEY, origin TEXT NOT NULL,
+			created_at TEXT NOT NULL DEFAULT '', fingerprint TEXT NOT NULL DEFAULT ''
+		)`)
 	}
 	if err != nil {
 		db.Close()

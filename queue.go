@@ -71,14 +71,19 @@ func (s *Studio) ready() error {
 	return nil
 }
 func (s *Studio) Submit(o RenderOptions) (Task, error) {
-	b, err := s.enqueue(BatchInput{Tasks: []RenderOptions{o}}, false)
+	return s.submit(o, "desktop")
+}
+func (s *Studio) submit(o RenderOptions, origin string) (Task, error) {
+	b, err := s.enqueue(BatchInput{Tasks: []RenderOptions{o}}, false, origin)
 	if err != nil {
 		return Task{}, err
 	}
 	return b.Tasks[0], nil
 }
-func (s *Studio) SubmitBatch(input BatchInput) (Batch, error) { return s.enqueue(input, true) }
-func (s *Studio) enqueue(input BatchInput, group bool) (Batch, error) {
+func (s *Studio) SubmitBatch(input BatchInput) (Batch, error) {
+	return s.enqueue(input, true, "desktop")
+}
+func (s *Studio) enqueue(input BatchInput, group bool, origin string) (Batch, error) {
 	if len(input.Tasks) == 0 {
 		return Batch{}, errors.New("tasks 至少需要一项")
 	}
@@ -115,6 +120,9 @@ func (s *Studio) enqueue(input BatchInput, group bool) (Batch, error) {
 	for i, p := range payloads {
 		task := Task{ID: uuid.NewString(), State: "queued"}
 		if _, err = tx.Exec("INSERT INTO tasks(id,state,input) VALUES(?,'queued',?)", task.ID, string(p)); err != nil {
+			return Batch{}, err
+		}
+		if _, err = tx.Exec("INSERT INTO task_history(task_id,origin,created_at) VALUES(?,?,?)", task.ID, origin, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 			return Batch{}, err
 		}
 		if group {
@@ -186,6 +194,9 @@ func (s *Studio) cancelTasks(where string, id string) error {
 	}
 	if s.activeCancel != nil {
 		active, err := s.Status(s.activeID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil // The cancelled task was removed while its process was exiting.
+		}
 		if err != nil {
 			return err
 		}
@@ -232,18 +243,20 @@ const maxRenderAttempts = 3
 
 func (s *Studio) recoverQueue(ctx context.Context) error {
 	// Only the process holding the local service port may reclaim interrupted work.
-	rows, err := s.db.QueryContext(ctx, "SELECT id,output FROM tasks WHERE state='publishing'")
+	rows, err := s.db.QueryContext(ctx, `SELECT id,output,COALESCE(fingerprint,'') FROM tasks
+		LEFT JOIN task_history ON task_id=id WHERE state='publishing'`)
 	if err != nil {
 		return err
 	}
-	published := map[string]string{}
+	type publication struct{ id, path, fingerprint string }
+	var published []publication
 	for rows.Next() {
-		var id, path string
-		if err := rows.Scan(&id, &path); err != nil {
+		var item publication
+		if err := rows.Scan(&item.id, &item.path, &item.fingerprint); err != nil {
 			rows.Close()
 			return err
 		}
-		published[id] = path
+		published = append(published, item)
 	}
 	if err := rows.Close(); err != nil {
 		return err
@@ -251,15 +264,17 @@ func (s *Studio) recoverQueue(ctx context.Context) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	for id, path := range published {
-		info, err := os.Stat(path)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
+	for _, item := range published {
+		fp, err := fileFingerprint(item.path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
 		}
-		if err == nil && info.Mode().IsRegular() && info.Size() > 0 {
-			if _, err := s.db.ExecContext(ctx, "UPDATE tasks SET state='completed',detail='' WHERE id=?", id); err != nil {
+		if err == nil && fp == item.fingerprint {
+			if _, err := s.db.ExecContext(ctx, "UPDATE tasks SET state='completed',detail='' WHERE id=?", item.id); err != nil {
 				return err
 			}
+		} else if _, err := s.db.ExecContext(ctx, "UPDATE tasks SET state='failed',output='',detail='无法确认成品身份，请检查输出目录' WHERE id=?", item.id); err != nil {
+			return err
 		}
 	}
 	_, err = s.db.ExecContext(ctx, "UPDATE tasks SET state=CASE WHEN attempts < ? THEN 'queued' ELSE 'failed' END,output='',detail='上次渲染中断' WHERE state IN ('running','publishing')", maxRenderAttempts)
@@ -300,6 +315,9 @@ func (s *Studio) finish(ctx context.Context, t claimedTask, options RenderOption
 		return ctx.Err()
 	}
 	current, err := s.Status(t.id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
 	if err != nil || current.State != "running" {
 		return err
 	}
@@ -309,10 +327,10 @@ func (s *Studio) finish(ctx context.Context, t claimedTask, options RenderOption
 	if renderErr == nil {
 		output = s.outputPath(t.id, options)
 		if _, statErr := os.Lstat(output); errors.Is(statErr, os.ErrNotExist) {
-			if _, err = s.db.Exec("UPDATE tasks SET state='publishing',output=? WHERE id=?", output, t.id); err != nil {
-				return err
+			renderErr = s.preparePublication(t.id, staged, output)
+			if renderErr == nil {
+				renderErr = os.Rename(staged, output)
 			}
-			renderErr = os.Rename(staged, output)
 		} else if statErr != nil {
 			renderErr = statErr
 		} else {
