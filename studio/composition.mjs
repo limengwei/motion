@@ -1,11 +1,12 @@
 import {readFile,writeFile,mkdir,copyFile} from 'node:fs/promises';
 import path from 'node:path';
+import {prepareFonts} from './fonts.mjs';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 const studio = path.dirname(fileURLToPath(import.meta.url));
 const requireFrontend = createRequire(new URL('../frontend/package.json', import.meta.url));
 export const templates = JSON.parse(await readFile(path.join(studio,'templates.json'),'utf8'));
-export async function createComposition(id, directory, options = {}) {
+export async function createComposition(id, directory, options = {}, sharedFonts=false) {
   const template = templates.find(item => item.id === id);
   if (!template) throw new Error('未知模板 ID');
   const {orientation='landscape', resolution='1080p', params={}, duration=template.duration} = options;
@@ -28,8 +29,9 @@ export async function createComposition(id, directory, options = {}) {
     await copyFile(settings.image,path.join(directory,'avatar'+ext));
     settings.image='avatar'+ext;
   }
+  if (!sharedFonts) await prepareFonts(path.join(directory,'fonts'));
   const frame=await readFile(path.join(studio,'frame.html'),'utf8');
-  const html=frame.replace('__D__',String(duration)).replace('__W__',String(width)).replace('__H__',String(height)).replace('__PARAMS__',()=>JSON.stringify(settings).replaceAll('<','\\u003c'));
+  const html=frame.replace('./fonts/font.css',sharedFonts?'../../fonts/font.css':'./fonts/font.css').replace('__D__',String(duration)).replace('__W__',String(width)).replace('__H__',String(height)).replace('__PARAMS__',()=>JSON.stringify(settings).replaceAll('<','\\u003c'));
   await Promise.all([writeFile(path.join(directory,'index.html'),html),copyFile(requireFrontend.resolve('gsap/dist/gsap.min.js'),path.join(directory,'gsap.min.js')),copyFile(path.join(studio,'motion.js'),path.join(directory,'motion.js'))]);
 }
 if (process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

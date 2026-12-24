@@ -2,11 +2,11 @@
 
 # Motion
 
-Motion 是面向个人视频剪辑的本地动效素材库。桌面端用于查找、预览和调参，计划内置的 HTTP MCP 服务让 AI Agent 可以获取可编辑的模板，或提交渲染任务，拿到可直接导入剪辑工程的视频。
+Motion 是面向个人视频剪辑的本地动效素材库。桌面端用于查找、预览和调参，内置的 HTTP MCP 服务让 AI Agent 可以获取可编辑的模板，或提交渲染任务，拿到可直接导入剪辑工程的视频。
 
 ## 开发进度
 
-当前仓库包含 Wails 3 桌面骨架、Vue 3 前端、应用图标、HyperFrames 模板草稿和八类动效的选题清单。清单中的 160 个条目是制作目标。首批验证使用数字滚动、人物介绍条和覆盖式转场。
+当前可用 3 款动效：数字滚动、人物介绍条和双扇门转场。支持横竖屏预览、获取独立源码副本、单项异步渲染和状态查询。八类 160 款为完整首版的制作目标。
 
 ## 本地开发
 
@@ -35,3 +35,25 @@ wails3 dev
 | `frontend/` | Vue 与 TypeScript 界面 |
 | `studio/` | 动效清单与模板开发 |
 | `build/appicon.png` | 1024 × 1024 应用图标源文件 |
+
+
+## 本机渲染与 MCP
+
+在启动 Motion 前准备 Node.js、Chrome、FFmpeg、FFprobe 和 HyperFrames CLI（已验证 0.10.69）。若使用本地 npm 安装，可将 `MOTION_HYPERFRAMES_CLI` 指向该安装目录的 `hyperframes/bin/hyperframes.mjs`。可用 `HYPERFRAMES_BROWSER_PATH` 指定已有 Chrome 可执行文件。
+
+桌面应用启动后，客户端通过 Streamable HTTP 连接 `http://127.0.0.1:19428/mcp`。也可用 `motion.exe -headless` 仅启动服务。
+
+| 工具 | 用途 |
+| --- | --- |
+| search_motion | 按关键词查询已实现的模板 |
+| get_motion_source | 生成可编辑的本地工作副本 |
+| render_motion | 提交单项渲染，返回任务 ID |
+| get_render_task | 根据任务 ID 获取状态、错误或成品绝对路径 |
+
+示例输入为 `{"id":"data.counter","value":9999,"format":"webm","orientation":"landscape"}`。任务记录与输出默认位于用户配置目录下的 Motion 文件夹，启动参数 `-data` 可指定目录。
+
+## 中文字体
+
+本地构建可以使用阿里巴巴普惠体 3.0。将下载包内原版的 `AlibabaPuHuiTi-3-55-Regular.woff2` 和 `AlibabaPuHuiTi-3-75-SemiBold.woff2` 放入 `studio/local-fonts/` 后重新构建。界面与模板预览共用字体文件，独立源码副本携带自己的字体资源。字体缺省时使用系统字体。
+
+字体二进制仅用于本地构建，Git 忽略该目录。若对外分发包含字体的应用或源码包，请查阅下载版本的授权条款。[阿里巴巴字体官网](https://www.alibabafonts.com/)

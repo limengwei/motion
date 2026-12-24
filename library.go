@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"os/exec"
@@ -176,6 +177,13 @@ func (s *Studio) ExportSource(o RenderOptions) (string, error) {
 		if err = os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
 			return "", err
 		}
+	}
+	fontFS, err := fs.Sub(assets, "frontend/dist/motion/fonts")
+	if err != nil {
+		return "", err
+	}
+	if err = os.CopyFS(filepath.Join(dir, "fonts"), fontFS); err != nil {
+		return "", err
 	}
 	return dir, nil
 }

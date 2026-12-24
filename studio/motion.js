@@ -15,7 +15,7 @@
   const avatar=new Image();
   if(s.image) avatar.src=s.image;
   function label(text,x,y,size,color,weight=500) {
-    ctx.fillStyle=color;ctx.font=weight+' '+size+'px "Segoe UI","Microsoft YaHei",sans-serif';ctx.fillText(text,x,y);
+    ctx.fillStyle=color;ctx.font=weight+' '+size+'px MotionPuHui,"Segoe UI","Microsoft YaHei",sans-serif';ctx.fillText(text,x,y);
   }
   function panel(x,y,width,height,radius,color) {
     ctx.beginPath();ctx.roundRect(x,y,width,height,radius);ctx.fillStyle=color;ctx.fill();
@@ -60,7 +60,7 @@
   const tl=gsap.timeline({paused:true}).to(clock,{p:1,duration:s.duration,ease:'none',onUpdate:draw},0);
   window.__timelines=window.__timelines||{};window.__timelines.motion=tl;
   draw();avatar.onload=draw;
+  Promise.all([document.fonts.load('400 32px MotionPuHui'),document.fonts.load('600 60px MotionPuHui')]).then(draw);
   if(query.has('poster'))tl.progress(.48);
   if(query.has('play')) tl.repeat(-1).play();
 })();
-

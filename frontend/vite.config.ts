@@ -9,5 +9,10 @@ export default defineConfig({
     port: Number(process.env.WAILS_VITE_PORT) || 9245,
     strictPort: true,
   },
-  plugins: [vue(), wails("./bindings")],
+  plugins: [{name: "motion-preview-fonts", configureServer(server) {
+    server.middlewares.use("/motion/fonts/", (_req, res, next) => {
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      next();
+    });
+  }}, vue(), wails("./bindings")],
 });

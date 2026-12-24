@@ -7,9 +7,11 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 )
 
 //go:embed all:frontend/dist
@@ -41,7 +43,7 @@ func main() {
 		<-ctx.Done()
 		return
 	}
-	app := application.New(application.Options{Name: "Motion", Description: "本地动效素材管理器", Services: []application.Service{application.NewService(studio)}, Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)}})
+	app := application.New(application.Options{Name: "Motion", Description: "本地动效素材管理器", Services: []application.Service{application.NewService(studio)}, Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: previewFonts}})
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{Title: "Motion · 动效素材库", Width: 1240, Height: 820, BackgroundColour: application.NewRGB(18, 20, 25), URL: "/"})
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if ctx.Err() == nil {
@@ -62,4 +64,14 @@ func main() {
 	if err = app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func previewFonts(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A sandboxed preview iframe has an opaque origin. Only fonts are shared with it.
+		if strings.HasPrefix(r.URL.Path, "/motion/fonts/") {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
