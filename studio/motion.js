@@ -6,7 +6,10 @@
   const H=canvas.height=Number(scene.dataset.height);
   const unit=Math.min(W,H)/1080;
   const w=W/unit,h=H/unit;
-  const s=settings;
+  const query=new URLSearchParams(location.search);
+  const s={...settings};
+  if(query.has('text'))s.text=query.get('text');
+  if(/^#[0-9a-f]{6}$/i.test(query.get('color')||''))s.color=query.get('color');
   const clock={p:0};
   const ease=v=>1-Math.pow(1-Math.max(0,Math.min(1,v)),3);
   const avatar=new Image();
@@ -57,5 +60,7 @@
   const tl=gsap.timeline({paused:true}).to(clock,{p:1,duration:s.duration,ease:'none',onUpdate:draw},0);
   window.__timelines=window.__timelines||{};window.__timelines.motion=tl;
   draw();avatar.onload=draw;
-  if(new URLSearchParams(location.search).has('play')) tl.repeat(-1).play();
+  if(query.has('poster'))tl.progress(.48);
+  if(query.has('play')) tl.repeat(-1).play();
 })();
+
