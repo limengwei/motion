@@ -6,7 +6,7 @@ Motion 是面向个人视频剪辑的本地动效素材库。桌面端用于查�
 
 ## 开发进度
 
-当前可用 3 款动效：数字滚动、人物介绍条和双扇门转场。支持横竖屏预览、获取独立源码副本、单项异步渲染和状态查询。[首批制作清单](studio/CATALOG.md) 列出八类 160 款。开发阶段仅制作验证功能所需的样例，其余 157 款由素材制作 Agent 分批完成。
+当前可用的 3 款动效为数字滚动、人物介绍条和双扇门转场。支持横竖屏预览、获取独立源码副本，以及单项和批量异步渲染。[首批制作清单](studio/CATALOG.md) 列出八类 160 款。开发阶段仅制作验证功能所需的样例，其余 157 款由素材制作 Agent 分批完成。
 
 ## 本地开发
 
@@ -49,8 +49,27 @@ wails3 dev
 | get_motion_source | 生成可编辑的本地工作副本 |
 | render_motion | 提交单项渲染，返回任务 ID |
 | get_render_task | 根据任务 ID 获取状态、错误或成品绝对路径 |
+| render_batch | 合并公共参数与单项覆盖值，整批校验通过后异步入队 |
+| get_render_batch | 根据批次 ID 查询状态计数，按提交顺序返回任务和成品路径 |
+| cancel_render_batch | 取消批次内排队和渲染中的任务 |
+| cancel_render_task | 按任务 ID 取消排队或渲染中的任务 |
+| retry_render_task | 手动重新提交失败任务 |
 
 示例输入为 `{"id":"data.counter","value":9999,"format":"webm","orientation":"landscape"}`。任务记录与输出默认位于用户配置目录下的 Motion 文件夹，启动参数 `-data` 可指定目录。
+
+`render_batch` 示例使用一个公共输出格式，第二项单独指定竖屏。
+
+~~~json
+{
+  "defaults": { "format": "mov", "fps": 30 },
+  "tasks": [
+    { "id": "data.counter", "value": 9999 },
+    { "id": "transition.shutters", "orientation": "portrait" }
+  ]
+}
+~~~
+
+使用返回的批次 `id` 调用 `get_render_batch`。任务依次渲染，失败后最多自动重试两次，其他任务继续执行。应用重启时恢复未完成的队列。指定 `outputDir` 时请使用已有可写目录的绝对路径。
 
 ## 中文字体
 

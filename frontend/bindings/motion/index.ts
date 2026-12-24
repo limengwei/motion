@@ -7,6 +7,9 @@ export {
 };
 
 export type {
+    Batch,
+    BatchInput,
+    RenderDefaults,
     RenderOptions,
     Task,
     Template

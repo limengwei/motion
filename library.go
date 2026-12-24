@@ -15,7 +15,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
-	"time"
+	"sync"
 
 	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
@@ -36,7 +36,11 @@ type Template struct {
 	Value       float64 `json:"value,omitempty"`
 }
 type RenderOptions struct {
-	ID          string   `json:"id"`
+	ID string `json:"id"`
+	RenderDefaults
+}
+type RenderDefaults struct {
+	OutputDir   string   `json:"outputDir,omitempty"`
 	Orientation string   `json:"orientation,omitempty"`
 	Resolution  string   `json:"resolution,omitempty"`
 	Format      string   `json:"format,omitempty"`
@@ -54,11 +58,14 @@ type Task struct {
 	Detail string `json:"detail"`
 }
 type Studio struct {
-	db       *sql.DB
-	root     string
-	items    []Template
-	wake     chan struct{}
-	Endpoint string
+	queueMu      sync.Mutex
+	activeID     string
+	activeCancel context.CancelFunc
+	db           *sql.DB
+	root         string
+	items        []Template
+	wake         chan struct{}
+	Endpoint     string
 }
 
 func openStudio(ctx context.Context, root string) (*Studio, error) {
@@ -76,7 +83,7 @@ func openStudio(ctx context.Context, root string) (*Studio, error) {
 		err = json.Unmarshal(raw, &s.items)
 	}
 	if err == nil {
-		_, err = db.Exec("CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,state TEXT NOT NULL,input TEXT NOT NULL,output TEXT NOT NULL DEFAULT '',detail TEXT NOT NULL DEFAULT '',attempts INTEGER NOT NULL DEFAULT 0); UPDATE tasks SET state=CASE WHEN attempts<3 THEN 'queued' ELSE 'failed' END WHERE state='running'")
+		_, err = db.Exec("CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,state TEXT NOT NULL,input TEXT NOT NULL,output TEXT NOT NULL DEFAULT '',detail TEXT NOT NULL DEFAULT '',attempts INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS batch_items(batch_id TEXT NOT NULL, position INTEGER NOT NULL, task_id TEXT NOT NULL UNIQUE, PRIMARY KEY(batch_id,position))")
 	}
 	if err != nil {
 		db.Close()
@@ -206,86 +213,16 @@ func (s *Studio) Environment() map[string]string {
 	}
 	return out
 }
-func (s *Studio) Submit(o RenderOptions) (Task, error) {
-	if _, err := s.resolve(&o); err != nil {
-		return Task{}, err
-	}
-	env := s.Environment()
-	for _, n := range []string{"node", "ffmpeg", "ffprobe", "HyperFrames", "Chromium"} {
-		if env[n] == "" {
-			if n == "HyperFrames" {
-				return Task{}, errors.New("未找到 HyperFrames CLI。请运行 npm install --global hyperframes@0.10.69，或将 MOTION_HYPERFRAMES_CLI 指向 hyperframes.mjs，然后重新启动 Motion")
-			}
-			return Task{}, fmt.Errorf("缺少 %s，请检查运行环境", n)
-		}
-	}
-	id := uuid.NewString()
-	p, err := json.Marshal(o)
-	if err != nil {
-		return Task{}, err
-	}
-	_, err = s.db.Exec("INSERT INTO tasks(id,state,input) VALUES(?,'queued',?)", id, string(p))
-	if err != nil {
-		return Task{}, err
-	}
-	select {
-	case s.wake <- struct{}{}:
-	default:
-	}
-	return Task{ID: id, State: "queued"}, nil
-}
-func (s *Studio) Status(id string) (Task, error) {
-	var t Task
-	err := s.db.QueryRow("SELECT id,state,output,detail FROM tasks WHERE id=?", id).Scan(&t.ID, &t.State, &t.Output, &t.Detail)
-	return t, err
-}
-func (s *Studio) worker(ctx context.Context) {
-	for ctx.Err() == nil {
-		var id, raw string
-		var attempts int
-		err := s.db.QueryRowContext(ctx, "SELECT id,input,attempts FROM tasks WHERE state='queued' ORDER BY rowid LIMIT 1").Scan(&id, &raw, &attempts)
-		if err != nil {
-			select {
-			case <-ctx.Done():
-				return
-			case <-s.wake:
-			case <-time.After(2 * time.Second):
-			}
-			continue
-		}
-		if _, err = s.db.ExecContext(ctx, "UPDATE tasks SET state='running',attempts=attempts+1 WHERE id=?", id); err != nil {
-			continue
-		}
-		var o RenderOptions
-		err = json.Unmarshal([]byte(raw), &o)
-		var out string
-		if err == nil {
-			out, err = s.render(ctx, id, o)
-		}
-		if ctx.Err() != nil {
-			return
-		}
-		state, msg := "completed", ""
-		if err != nil {
-			state = "failed"
-			msg = err.Error()
-			if attempts < 2 {
-				state = "queued"
-			}
-		}
-		s.db.Exec("UPDATE tasks SET state=?,output=?,detail=? WHERE id=?", state, out, msg, id)
-	}
-}
 func (s *Studio) render(ctx context.Context, id string, o RenderOptions) (string, error) {
 	dir, err := s.ExportSource(o)
 	if err != nil {
 		return "", err
 	}
-	outdir := filepath.Join(s.root, "output")
+	outdir := filepath.Dir(s.outputPath(id, o))
 	if err = os.MkdirAll(outdir, 0700); err != nil {
 		return "", err
 	}
-	out := filepath.Join(outdir, id+"."+o.Format)
+	out := filepath.Join(outdir, "."+id+"-"+uuid.NewString()+".partial."+o.Format)
 	binary := cli()
 	args := []string{"render", dir, "--output", out, "--format", o.Format, "--fps", fmt.Sprint(o.FPS), "--workers", "1"}
 	if strings.HasSuffix(strings.ToLower(binary), ".mjs") {
@@ -293,6 +230,16 @@ func (s *Studio) render(ctx context.Context, id string, o RenderOptions) (string
 		binary = "node"
 	}
 	cmd := exec.CommandContext(ctx, binary, args...)
+	if runtime.GOOS == "windows" {
+		// The CLI spawns Chromium and FFmpeg. Stop the render's whole process tree.
+		cmd.Cancel = func() error {
+			kill := filepath.Join(os.Getenv("SystemRoot"), "System32", "taskkill.exe")
+			if err := exec.Command(kill, "/PID", fmt.Sprint(cmd.Process.Pid), "/T", "/F").Run(); err != nil {
+				return cmd.Process.Kill()
+			}
+			return nil
+		}
+	}
 	cmd.Env = append(os.Environ(), "HYPERFRAMES_NO_TELEMETRY=1", "HYPERFRAMES_BROWSER_PATH="+browser())
 	log, err := os.Create(filepath.Join(dir, "render.log"))
 	if err != nil {
@@ -302,6 +249,7 @@ func (s *Studio) render(ctx context.Context, id string, o RenderOptions) (string
 	cmd.Stdout = log
 	cmd.Stderr = log
 	if err = cmd.Run(); err != nil {
+		os.Remove(out)
 		return "", fmt.Errorf("%w · %s", err, log.Name())
 	}
 	return out, nil

@@ -9,12 +9,28 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
+export function BatchStatus(id: string): $CancellablePromise<$models.Batch> {
+    return $Call.ByID(1470677176, id);
+}
+
+export function CancelBatch(id: string): $CancellablePromise<$models.Batch> {
+    return $Call.ByID(603620592, id);
+}
+
+export function CancelTask(id: string): $CancellablePromise<$models.Task> {
+    return $Call.ByID(3641872189, id);
+}
+
 export function Environment(): $CancellablePromise<{ [_ in string]?: string } | null> {
     return $Call.ByID(1955739767);
 }
 
 export function ExportSource(o: $models.RenderOptions): $CancellablePromise<string> {
     return $Call.ByID(722087581, o);
+}
+
+export function RetryTask(id: string): $CancellablePromise<$models.Task> {
+    return $Call.ByID(2943230845, id);
 }
 
 export function Search(query: string): $CancellablePromise<$models.Template[] | null> {
@@ -27,4 +43,8 @@ export function Status(id: string): $CancellablePromise<$models.Task> {
 
 export function Submit(o: $models.RenderOptions): $CancellablePromise<$models.Task> {
     return $Call.ByID(3064855026, o);
+}
+
+export function SubmitBatch(input: $models.BatchInput): $CancellablePromise<$models.Batch> {
+    return $Call.ByID(2871847230, input);
 }

@@ -1,0 +1,358 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type BatchInput struct {
+	Defaults RenderDefaults  `json:"defaults,omitempty"`
+	Tasks    []RenderOptions `json:"tasks"`
+}
+type Batch struct {
+	ID     string         `json:"id"`
+	Tasks  []Task         `json:"tasks"`
+	Counts map[string]int `json:"counts"`
+}
+
+func inherit(task RenderOptions, defaults RenderDefaults) RenderOptions {
+	if task.Orientation == "" {
+		task.Orientation = defaults.Orientation
+	}
+	if task.Resolution == "" {
+		task.Resolution = defaults.Resolution
+	}
+	if task.Format == "" {
+		task.Format = defaults.Format
+	}
+	if task.FPS == 0 {
+		task.FPS = defaults.FPS
+	}
+	if task.Duration == 0 {
+		task.Duration = defaults.Duration
+	}
+	if task.Color == "" {
+		task.Color = defaults.Color
+	}
+	if task.Text == nil {
+		task.Text = defaults.Text
+	}
+	if task.Value == nil {
+		task.Value = defaults.Value
+	}
+	if task.Subtitle == nil {
+		task.Subtitle = defaults.Subtitle
+	}
+	if task.OutputDir == "" {
+		task.OutputDir = defaults.OutputDir
+	}
+	return task
+}
+func (s *Studio) ready() error {
+	env := s.Environment()
+	for _, n := range []string{"node", "ffmpeg", "ffprobe", "HyperFrames", "Chromium"} {
+		if env[n] != "" {
+			continue
+		}
+		if n == "HyperFrames" {
+			return errors.New("未找到 HyperFrames CLI。请运行 npm install --global hyperframes@0.10.69，或设置 MOTION_HYPERFRAMES_CLI 后重启 Motion")
+		}
+		return fmt.Errorf("缺少 %s，请检查运行环境", n)
+	}
+	return nil
+}
+func (s *Studio) Submit(o RenderOptions) (Task, error) {
+	b, err := s.enqueue(BatchInput{Tasks: []RenderOptions{o}}, false)
+	if err != nil {
+		return Task{}, err
+	}
+	return b.Tasks[0], nil
+}
+func (s *Studio) SubmitBatch(input BatchInput) (Batch, error) { return s.enqueue(input, true) }
+func (s *Studio) enqueue(input BatchInput, group bool) (Batch, error) {
+	if len(input.Tasks) == 0 {
+		return Batch{}, errors.New("tasks 至少需要一项")
+	}
+	payloads := make([][]byte, len(input.Tasks))
+	var reasons []string
+	for i, item := range input.Tasks {
+		o := inherit(item, input.Defaults)
+		_, err := s.resolve(&o)
+		if err == nil && o.OutputDir != "" {
+			err = checkOutputDirectory(o.OutputDir)
+		}
+		if err == nil {
+			payloads[i], err = json.Marshal(o)
+		}
+		if err != nil {
+			reasons = append(reasons, fmt.Sprintf("tasks[%d] (%s): %v", i, item.ID, err))
+		}
+	}
+	if len(reasons) > 0 {
+		return Batch{}, errors.New(strings.Join(reasons, "\n"))
+	}
+	if err := s.ready(); err != nil {
+		return Batch{}, err
+	}
+	b := Batch{Counts: map[string]int{"queued": len(payloads)}}
+	if group {
+		b.ID = uuid.NewString()
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Batch{}, err
+	}
+	defer tx.Rollback()
+	for i, p := range payloads {
+		task := Task{ID: uuid.NewString(), State: "queued"}
+		if _, err = tx.Exec("INSERT INTO tasks(id,state,input) VALUES(?,'queued',?)", task.ID, string(p)); err != nil {
+			return Batch{}, err
+		}
+		if group {
+			if _, err = tx.Exec("INSERT INTO batch_items(batch_id,position,task_id) VALUES(?,?,?)", b.ID, i, task.ID); err != nil {
+				return Batch{}, err
+			}
+		}
+		b.Tasks = append(b.Tasks, task)
+	}
+	if err = tx.Commit(); err != nil {
+		return Batch{}, err
+	}
+	s.notify()
+	return b, nil
+}
+func checkOutputDirectory(dir string) error {
+	if !filepath.IsAbs(dir) {
+		return errors.New("outputDir 需要绝对路径")
+	}
+	f, err := os.CreateTemp(dir, ".motion-check-*")
+	if err != nil {
+		return fmt.Errorf("outputDir: %w", err)
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	return os.Remove(f.Name())
+}
+func (s *Studio) notify() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+func (s *Studio) BatchStatus(id string) (Batch, error) {
+	rows, err := s.db.Query("SELECT id,state,output,detail FROM tasks JOIN batch_items ON id=task_id WHERE batch_id=? ORDER BY position", id)
+	if err != nil {
+		return Batch{}, err
+	}
+	defer rows.Close()
+	b := Batch{ID: id, Counts: map[string]int{}}
+	for rows.Next() {
+		var t Task
+		if err = rows.Scan(&t.ID, &t.State, &t.Output, &t.Detail); err != nil {
+			return Batch{}, err
+		}
+		b.Tasks = append(b.Tasks, t)
+		b.Counts[t.State]++
+	}
+	if err = rows.Err(); err != nil {
+		return Batch{}, err
+	}
+	if len(b.Tasks) == 0 {
+		return Batch{}, errors.New("批次不存在")
+	}
+	return b, nil
+}
+func (s *Studio) Status(id string) (Task, error) {
+	var t Task
+	err := s.db.QueryRow("SELECT id,state,output,detail FROM tasks WHERE id=?", id).Scan(&t.ID, &t.State, &t.Output, &t.Detail)
+	return t, err
+}
+func (s *Studio) cancelTasks(where string, id string) error {
+	s.queueMu.Lock()
+	defer s.queueMu.Unlock()
+	_, err := s.db.Exec("UPDATE tasks SET state='cancelled' WHERE state IN ('queued','running') AND "+where, id)
+	if err != nil {
+		return err
+	}
+	if s.activeCancel != nil {
+		active, err := s.Status(s.activeID)
+		if err != nil {
+			return err
+		}
+		if active.State == "cancelled" {
+			s.activeCancel()
+		}
+	}
+	return nil
+}
+func (s *Studio) CancelBatch(id string) (Batch, error) {
+	if err := s.cancelTasks("id IN (SELECT task_id FROM batch_items WHERE batch_id=?)", id); err != nil {
+		return Batch{}, err
+	}
+	return s.BatchStatus(id)
+}
+func (s *Studio) CancelTask(id string) (Task, error) {
+	if err := s.cancelTasks("id=?", id); err != nil {
+		return Task{}, err
+	}
+	return s.Status(id)
+}
+func (s *Studio) RetryTask(id string) (Task, error) {
+	res, err := s.db.Exec("UPDATE tasks SET state='queued',attempts=0,detail='' WHERE id=? AND state='failed'", id)
+	if err != nil {
+		return Task{}, err
+	}
+	count, err := res.RowsAffected()
+	if err != nil {
+		return Task{}, err
+	}
+	if count != 1 {
+		return Task{}, errors.New("仅可重试已失败的任务")
+	}
+	s.notify()
+	return Task{ID: id, State: "queued"}, nil
+}
+
+type claimedTask struct {
+	id, raw string
+	attempt int
+}
+
+const maxRenderAttempts = 3
+
+func (s *Studio) recoverQueue(ctx context.Context) error {
+	// Only the process holding the local service port may reclaim interrupted work.
+	rows, err := s.db.QueryContext(ctx, "SELECT id,output FROM tasks WHERE state='publishing'")
+	if err != nil {
+		return err
+	}
+	published := map[string]string{}
+	for rows.Next() {
+		var id, path string
+		if err := rows.Scan(&id, &path); err != nil {
+			rows.Close()
+			return err
+		}
+		published[id] = path
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for id, path := range published {
+		info, err := os.Stat(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+			if _, err := s.db.ExecContext(ctx, "UPDATE tasks SET state='completed',detail='' WHERE id=?", id); err != nil {
+				return err
+			}
+		}
+	}
+	_, err = s.db.ExecContext(ctx, "UPDATE tasks SET state=CASE WHEN attempts < ? THEN 'queued' ELSE 'failed' END,output='',detail='上次渲染中断' WHERE state IN ('running','publishing')", maxRenderAttempts)
+	return err
+}
+
+func (s *Studio) claim(ctx context.Context) (claimedTask, context.Context, error) {
+	s.queueMu.Lock()
+	defer s.queueMu.Unlock()
+	var t claimedTask
+	err := s.db.QueryRowContext(ctx, "UPDATE tasks SET state='running', attempts=attempts+1 WHERE id=(SELECT id FROM tasks WHERE state='queued' ORDER BY rowid LIMIT 1) RETURNING id,input,attempts").Scan(&t.id, &t.raw, &t.attempt)
+	if err != nil {
+		return t, nil, err
+	}
+	taskCtx, cancel := context.WithCancel(ctx)
+	s.activeID, s.activeCancel = t.id, cancel
+	return t, taskCtx, nil
+}
+func (s *Studio) outputPath(id string, o RenderOptions) string {
+	dir := o.OutputDir
+	if dir == "" {
+		dir = filepath.Join(s.root, "output")
+	}
+	return filepath.Join(dir, id+"."+o.Format)
+}
+func (s *Studio) finish(ctx context.Context, t claimedTask, options RenderOptions, staged string, renderErr error) error {
+	s.queueMu.Lock()
+	defer s.queueMu.Unlock()
+	if s.activeCancel != nil {
+		s.activeCancel()
+		s.activeCancel = nil
+		s.activeID = ""
+	}
+	if staged != "" {
+		defer os.Remove(staged)
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	current, err := s.Status(t.id)
+	if err != nil || current.State != "running" {
+		return err
+	}
+	output := ""
+	detail := ""
+	state := "completed"
+	if renderErr == nil {
+		output = s.outputPath(t.id, options)
+		if _, statErr := os.Lstat(output); errors.Is(statErr, os.ErrNotExist) {
+			if _, err = s.db.Exec("UPDATE tasks SET state='publishing',output=? WHERE id=?", output, t.id); err != nil {
+				return err
+			}
+			renderErr = os.Rename(staged, output)
+		} else if statErr != nil {
+			renderErr = statErr
+		} else {
+			renderErr = fmt.Errorf("输出文件已存在 %s", output)
+		}
+	}
+	if renderErr != nil {
+		output = ""
+		detail = renderErr.Error()
+		state = "failed"
+		if t.attempt < maxRenderAttempts {
+			state = "queued"
+		}
+	}
+	_, err = s.db.Exec("UPDATE tasks SET state=?,output=?,detail=? WHERE id=?", state, output, detail, t.id)
+	return err
+}
+func (s *Studio) worker(ctx context.Context) {
+	for ctx.Err() == nil {
+		t, taskCtx, err := s.claim(ctx)
+		if err != nil {
+			if !errors.Is(err, sql.ErrNoRows) && ctx.Err() == nil {
+				fmt.Fprintln(os.Stderr, "Motion queue:", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-s.wake:
+			case <-time.After(2 * time.Second):
+			}
+			continue
+		}
+		var o RenderOptions
+		var staged string
+		err = json.Unmarshal([]byte(t.raw), &o)
+		if err == nil {
+			staged, err = s.render(taskCtx, t.id, o)
+		}
+		if err = s.finish(ctx, t, o, staged, err); err != nil && ctx.Err() == nil {
+			fmt.Fprintln(os.Stderr, "Motion queue:", err)
+		}
+	}
+}

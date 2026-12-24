@@ -27,6 +27,10 @@ func (s *Studio) serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := s.recoverQueue(ctx); err != nil {
+		listener.Close()
+		return err
+	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "motion", Version: "0.1.0"}, nil)
 	registerTool(server, "search_motion", "搜索可用的本地动效", func(p SearchInput) (map[string][]Template, error) {
 		return map[string][]Template{"items": s.Search(p.Query)}, nil
@@ -37,6 +41,11 @@ func (s *Studio) serve(ctx context.Context) error {
 	})
 	registerTool(server, "render_motion", "提交异步渲染并立即返回任务 ID", s.Submit)
 	registerTool(server, "get_render_task", "查询状态、成品绝对路径和错误", func(p TaskInput) (Task, error) { return s.Status(p.ID) })
+	registerTool(server, "render_batch", "整批校验并异步提交多个渲染任务", s.SubmitBatch)
+	registerTool(server, "get_render_batch", "按输入顺序查询批次内各项状态与成品", func(p TaskInput) (Batch, error) { return s.BatchStatus(p.ID) })
+	registerTool(server, "cancel_render_batch", "取消批次内尚未完成的任务", func(p TaskInput) (Batch, error) { return s.CancelBatch(p.ID) })
+	registerTool(server, "cancel_render_task", "取消单个未完成的任务", func(p TaskInput) (Task, error) { return s.CancelTask(p.ID) })
+	registerTool(server, "retry_render_task", "重新提交已失败的任务", func(p TaskInput) (Task, error) { return s.RetryTask(p.ID) })
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {

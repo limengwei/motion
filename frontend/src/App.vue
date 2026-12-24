@@ -21,7 +21,7 @@ function preview(item:Template,play:boolean,editing=false){
 }
 async function refresh(){try{checks.value=await Environment()??{}}catch(e){problem.value=String(e)}}
 let timer:ReturnType<typeof setTimeout>
-async function poll(id:string){try{task.value=await Status(id);if(['queued','running'].includes(task.value.state))timer=setTimeout(()=>poll(id),700)}catch(e){problem.value=String(e)}}
+async function poll(id:string){try{task.value=await Status(id);if(['queued','running','publishing'].includes(task.value.state))timer=setTimeout(()=>poll(id),700)}catch(e){problem.value=String(e)}}
 async function run(action:'source'|'render'){
  if(!active.value)return
  busy.value=true;problem.value=''
@@ -46,4 +46,4 @@ onUnmounted(()=>clearTimeout(timer))
 <div class="frame" :class="orientation"><iframe sandbox="allow-scripts" :title="active.name" :src="preview(active,true,true)"></iframe></div><p>{{active.description}}</p>
 <label v-if="active.text">文案<input v-model="text"></label><label>主题色<input v-model="color" type="color"></label><label>导出格式<select v-model="format"><option>webm</option><option>mov</option><option>mp4</option></select></label>
 <button class="primary" :disabled="busy" @click="run('render')">渲染导出</button><button :disabled="busy" @click="run('source')">获取源码副本</button><p v-if="output">{{output}}</p>
-<div v-if="task" aria-live="polite"><b>{{({queued:'已排队',running:'渲染中',completed:'已完成',failed:'失败'})[task.state]}}</b><p>{{task.output||task.detail}}</p></div></article></div></template>
+<div v-if="task" aria-live="polite"><b>{{({queued:'已排队',running:'渲染中',publishing:'正在保存',cancelled:'已取消',completed:'已完成',failed:'失败'})[task.state]}}</b><p>{{task.output||task.detail}}</p></div></article></div></template>
