@@ -14,6 +14,10 @@ import (
 	"github.com/google/uuid"
 )
 
+type queuedRender struct {
+	RenderOptions
+	Revision string `json:"_revision,omitempty"`
+}
 type BatchInput struct {
 	Defaults RenderDefaults  `json:"defaults,omitempty"`
 	Tasks    []RenderOptions `json:"tasks"`
@@ -25,6 +29,16 @@ type Batch struct {
 }
 
 func inherit(task RenderOptions, defaults RenderDefaults) RenderOptions {
+	if len(defaults.Params) > 0 {
+		merged := map[string]any{}
+		for k, v := range defaults.Params {
+			merged[k] = v
+		}
+		for k, v := range task.Params {
+			merged[k] = v
+		}
+		task.Params = merged
+	}
 	if task.Orientation == "" {
 		task.Orientation = defaults.Orientation
 	}
@@ -96,7 +110,7 @@ func (s *Studio) enqueue(input BatchInput, group bool, origin string) (Batch, er
 			err = checkOutputDirectory(o.OutputDir)
 		}
 		if err == nil {
-			payloads[i], err = json.Marshal(o)
+			payloads[i], err = json.Marshal(queuedRender{o, o.revision})
 		}
 		if err != nil {
 			reasons = append(reasons, fmt.Sprintf("tasks[%d] (%s): %v", i, item.ID, err))
@@ -363,9 +377,11 @@ func (s *Studio) worker(ctx context.Context) {
 			}
 			continue
 		}
-		var o RenderOptions
+		var input queuedRender
 		var staged string
-		err = json.Unmarshal([]byte(t.raw), &o)
+		err = json.Unmarshal([]byte(t.raw), &input)
+		o := input.RenderOptions
+		o.revision = input.Revision
 		if err == nil {
 			staged, err = s.render(taskCtx, t.id, o)
 		}

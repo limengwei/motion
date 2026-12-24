@@ -28,7 +28,22 @@ export interface HistoryPage {
     "hasMore": boolean;
 }
 
+export interface PackReceipt {
+    "id": string;
+    "revision": string;
+    "status": string;
+}
+
+export interface PackReview {
+    "id": string;
+    "name": string;
+    "active": string;
+    "pending": string;
+    "directory": string;
+}
+
 export interface RenderDefaults {
+    "params"?: { [_ in string]?: any } | null;
     "outputDir"?: string;
     "orientation"?: string;
     "resolution"?: string;
@@ -43,6 +58,7 @@ export interface RenderDefaults {
 
 export interface RenderOptions {
     "id": string;
+    "params"?: { [_ in string]?: any } | null;
     "outputDir"?: string;
     "orientation"?: string;
     "resolution"?: string;
@@ -63,6 +79,11 @@ export interface Task {
 }
 
 export interface Template {
+    "transparent": boolean;
+    "loop": boolean;
+    "revision"?: string;
+    "tags"?: string[] | null;
+    "catalogId"?: string;
     "id": string;
     "name": string;
     "category": string;

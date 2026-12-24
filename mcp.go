@@ -10,7 +10,10 @@ import (
 )
 
 type SearchInput struct {
-	Query string `json:"query,omitempty"`
+	Query       string `json:"query,omitempty"`
+	Category    string `json:"category,omitempty"`
+	Tag         string `json:"tag,omitempty"`
+	Transparent *bool  `json:"transparent,omitempty"`
 }
 type TaskInput struct {
 	ID string `json:"id"`
@@ -32,8 +35,12 @@ func (s *Studio) serve(ctx context.Context) error {
 		return err
 	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "motion", Version: "0.1.0"}, nil)
+	registerTool(server, "get_motion_authoring_spec", "获取素材包 v1 的制作要求、JSON Schema 和参考元数据", func(struct{}) (map[string]any, error) { return authoringSpec() })
+	registerTool(server, "register_motion", "从本机绝对路径校验并复制新素材包，重复提交相同内容返回原版本", func(p PackInput) (PackReceipt, error) { return s.RegisterPack(p.Directory) })
+	registerTool(server, "propose_motion_update", "提交已有素材的更新，等待桌面审批", func(p PackInput) (PackReceipt, error) { return s.importPack(p.Directory, true) })
+	registerTool(server, "get_motion_manifest", "读取已入库 v1 素材的元数据及参数定义", func(p TaskInput) (map[string]any, error) { return s.Manifest(p.ID) })
 	registerTool(server, "search_motion", "搜索可用的本地动效", func(p SearchInput) (map[string][]Template, error) {
-		return map[string][]Template{"items": s.Search(p.Query)}, nil
+		return map[string][]Template{"items": s.searchMCP(p)}, nil
 	})
 	registerTool(server, "get_motion_source", "生成独立的可编辑源码工作副本", func(p RenderOptions) (map[string]string, error) {
 		dir, err := s.ExportSource(p)
@@ -48,6 +55,13 @@ func (s *Studio) serve(ctx context.Context) error {
 	registerTool(server, "retry_render_task", "重新提交已失败的任务", func(p TaskInput) (Task, error) { return s.RetryTask(p.ID) })
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil)
 	mux := http.NewServeMux()
+	mux.HandleFunc("/preview/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != listener.Addr().String() {
+			http.Error(w, "local only", 403)
+			return
+		}
+		s.previewPack(w, r)
+	})
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Origin") != "" || r.Host != listener.Addr().String() {
 			http.Error(w, "local MCP clients only", http.StatusForbidden)

@@ -37,12 +37,28 @@ export function History(before: number): $CancellablePromise<$models.HistoryPage
     return $Call.ByID(3828492570, before);
 }
 
+export function Manifest(id: string): $CancellablePromise<{ [_ in string]?: any } | null> {
+    return $Call.ByID(1720408283, id);
+}
+
 export function OpenOutputFolder(id: string): $CancellablePromise<void> {
     return $Call.ByID(4291981655, id);
 }
 
+export function PendingUpdates(): $CancellablePromise<$models.PackReview[] | null> {
+    return $Call.ByID(2662585213);
+}
+
+export function RegisterPack(directory: string): $CancellablePromise<$models.PackReceipt> {
+    return $Call.ByID(1407557550, directory);
+}
+
 export function RetryTask(id: string): $CancellablePromise<$models.Task> {
     return $Call.ByID(2943230845, id);
+}
+
+export function ReviewUpdate(id: string, revision: string, approve: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3446684715, id, revision, approve);
 }
 
 export function Search(query: string): $CancellablePromise<$models.Template[] | null> {

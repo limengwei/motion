@@ -1,0 +1,194 @@
+package motionpack
+
+import (
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/google/jsonschema-go/jsonschema"
+)
+
+//go:embed motion.schema.json
+var schemaData []byte
+
+type Manifest struct {
+	Name, Description       string
+	Tags                    []string
+	Transparent, Loop       bool
+	ID, CatalogID, Category string
+	Duration                float64
+	Cut                     *struct{ At, From, To float64 }
+	Parameters              map[string]*jsonschema.Schema
+}
+
+func Load(dir string) (Manifest, error) {
+	var m Manifest
+	var schema jsonschema.Schema
+	if err := json.Unmarshal(schemaData, &schema); err != nil {
+		return m, err
+	}
+	rules, err := schema.Resolve(nil)
+	if err != nil {
+		return m, err
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "motion.json"))
+	if err != nil {
+		return m, err
+	}
+	var raw any
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return m, err
+	}
+	if err := rules.Validate(raw); err != nil {
+		return m, fmt.Errorf("motion.json: %w", err)
+	}
+	if err := json.Unmarshal(data, &m); err != nil {
+		return m, err
+	}
+	categories := map[string][2]string{
+		"文字": {"T", "text"}, "数据": {"D", "data"}, "标注": {"A", "annotation"}, "转场": {"TR", "transition"},
+		"背景": {"BG", "background"}, "UI": {"U", "ui"}, "包装": {"P", "packaging"}, "图形": {"G", "shape"},
+	}
+	category := categories[m.Category]
+	if strings.TrimRight(m.CatalogID, "0123456789") != category[0] || strings.Split(m.ID, ".")[0] != category[1] || filepath.Base(filepath.Clean(dir)) != m.ID {
+		return m, errors.New("请核对目录名、模板 ID、分类和认领编号")
+	}
+	if m.Cut != nil && (m.Cut.From > m.Cut.At || m.Cut.At > m.Cut.To) {
+		return m, errors.New("推荐切点必须位于安全区间内")
+	}
+	return m, nil
+}
+
+func Parameters(m Manifest, values map[string]any) (map[string]any, error) {
+	result := map[string]any{}
+	for name := range values {
+		if _, ok := m.Parameters[name]; !ok {
+			return nil, fmt.Errorf("未知参数 %s", name)
+		}
+	}
+	for name, definition := range m.Parameters {
+		resolved, err := definition.Resolve(&jsonschema.ResolveOptions{ValidateDefaults: true})
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		value, ok := values[name]
+		if !ok {
+			if err := json.Unmarshal(definition.Default, &value); err != nil {
+				return nil, fmt.Errorf("%s.default: %w", name, err)
+			}
+		}
+		if err := resolved.Validate(value); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		result[name] = value
+	}
+	return result, nil
+}
+
+func HTML(dir string, m Manifest, orientation, resolution string, overrides map[string]any, duration float64) (string, error) {
+	params, err := Parameters(m, overrides)
+	if err != nil {
+		return "", err
+	}
+	if duration == 0 {
+		duration = m.Duration
+	}
+	if math.IsNaN(duration) || duration <= 0 || duration > 600 {
+		return "", errors.New("duration 应在 (0,600] 秒内")
+	}
+	params["duration"] = duration
+	w, h := 1920, 1080
+	switch orientation {
+	case "landscape":
+	case "portrait":
+		w, h = h, w
+	default:
+		return "", errors.New("画幅应为 landscape 或 portrait")
+	}
+	switch resolution {
+	case "1080p":
+	case "4k":
+		w *= 2
+		h *= 2
+	default:
+		return "", errors.New("分辨率应为 1080p 或 4k")
+	}
+
+	entry, err := os.ReadFile(filepath.Join(dir, "index.html"))
+	if err != nil {
+		return "", err
+	}
+	special, err := os.ReadFile(filepath.Join(dir, orientation+".html"))
+	if err == nil {
+		entry = special
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	for _, token := range []string{"__W__", "__H__", "__D__", "__PARAMS__"} {
+		if !strings.Contains(string(entry), token) {
+			return "", fmt.Errorf("%s 入口缺少 %s", orientation, token)
+		}
+	}
+	values, err := json.Marshal(params)
+	if err != nil {
+		return "", err
+	}
+	html := strings.NewReplacer("__W__", fmt.Sprint(w), "__H__", fmt.Sprint(h), "__D__", fmt.Sprint(duration), "__PARAMS__", string(values)).Replace(string(entry))
+	return html, nil
+}
+
+func Stage(dir string, m Manifest, orientation, resolution string, overrides map[string]any, duration float64, parent string, gsap []byte) (string, error) {
+	html, err := HTML(dir, m, orientation, resolution, overrides, duration)
+	if err != nil {
+		return "", err
+	}
+	out, err := os.MkdirTemp(parent, m.ID+"-")
+	if err != nil {
+		return "", err
+	}
+	complete := false
+	defer func() {
+		if !complete {
+			os.RemoveAll(out)
+		}
+	}()
+	if err := os.WriteFile(filepath.Join(out, "index.html"), []byte(html), 0600); err != nil {
+		return "", err
+	}
+	js, err := os.ReadFile(filepath.Join(dir, "motion.js"))
+	if err != nil {
+		return "", err
+	}
+	for name, data := range map[string][]byte{"motion.js": js, "gsap.min.js": gsap} {
+		if err := os.WriteFile(filepath.Join(out, name), data, 0600); err != nil {
+			return "", err
+		}
+	}
+	assets := filepath.Join(dir, "assets")
+	if _, err := os.Lstat(assets); err == nil {
+		if err := filepath.WalkDir(assets, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !d.IsDir() && !d.Type().IsRegular() {
+				return fmt.Errorf("资源必须为本地普通文件 %s", path)
+			}
+			return nil
+		}); err != nil {
+			return "", err
+		}
+		if err := os.CopyFS(filepath.Join(out, "assets"), os.DirFS(assets)); err != nil {
+			return "", err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	complete = true
+	return out, nil
+}

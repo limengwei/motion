@@ -6,11 +6,13 @@ Motion 是面向个人视频剪辑的本地动效素材库。桌面端用于查�
 
 ## 开发进度
 
-当前可用的 3 款动效为数字滚动、人物介绍条和双扇门转场。支持横竖屏预览、获取独立源码副本，以及单项和批量异步渲染。[首批制作清单](studio/CATALOG.md) 列出八类 160 款。开发阶段仅制作验证功能所需的样例，其余 157 款由素材制作 Agent 分批完成。
+内置的 3 款开发样例为数字滚动、人物介绍条和双扇门转场。支持横竖屏预览、获取独立源码副本，以及单项和批量异步渲染。[首批制作清单](studio/CATALOG.md) 列出八类 160 款。开发阶段仅制作验证功能所需的样例，其余 157 款由素材制作 Agent 分批完成。
 
 ## 素材制作
 
 给素材制作 Agent 派发任务时，从[制作清单](studio/CATALOG.md)选编号，再复制[素材包 v1 规范中的任务单](studio/AUTHORING.md)。其中包含目录格式、字段说明、可运行样例和独立试渲染命令。
+
+制作 Agent 调用 `register_motion` 时传 `{"directory":"D:/workspace/go/src/motion/studio/packs/text.line-mask"}`。首次入库即可检索和渲染，桌面素材库自动刷新。新内容使用 `propose_motion_update` 提交到「更新审批」。剪辑 Agent 通过 `get_motion_manifest` 查看素材参数，渲染时将覆盖值放入 `params`。
 
 ## 本地开发
 
@@ -49,7 +51,11 @@ wails3 dev
 
 | 工具 | 用途 |
 | --- | --- |
-| search_motion | 按关键词查询已实现的模板 |
+| get_motion_authoring_spec | 获取制作规范、Schema 和参考元数据 |
+| register_motion | 从本机绝对路径校验并复制 v1 素材包，返回模板 ID、版本和状态 |
+| propose_motion_update | 为已有 ID 提交更新，由用户在桌面审批 |
+| get_motion_manifest | 获取已入库 v1 素材的完整元数据和参数定义 |
+| search_motion | 按关键词、category、tag、transparent 查询内置与已入库素材 |
 | get_motion_source | 生成可编辑的本地工作副本 |
 | render_motion | 提交单项渲染，返回任务 ID |
 | get_render_task | 根据任务 ID 获取状态、错误或成品绝对路径 |

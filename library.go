@@ -19,37 +19,46 @@ import (
 
 	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
+	pack "motion/studio"
+	"sort"
 )
 
-//go:embed studio/frame.html studio/motion.js studio/templates.json
+//go:embed studio/frame.html studio/motion.js studio/templates.json studio/AUTHORING.md studio/motion.schema.json studio/examples/data.counter/motion.json
 var source embed.FS
 
 type Template struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Category    string  `json:"category"`
-	Description string  `json:"description"`
-	Duration    float64 `json:"duration"`
-	Color       string  `json:"color"`
-	Text        string  `json:"text"`
-	Subtitle    string  `json:"subtitle,omitempty"`
-	Value       float64 `json:"value,omitempty"`
+	Transparent bool     `json:"transparent"`
+	Loop        bool     `json:"loop"`
+	Revision    string   `json:"revision,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+	CatalogID   string   `json:"catalogId,omitempty"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Category    string   `json:"category"`
+	Description string   `json:"description"`
+	Duration    float64  `json:"duration"`
+	Color       string   `json:"color"`
+	Text        string   `json:"text"`
+	Subtitle    string   `json:"subtitle,omitempty"`
+	Value       float64  `json:"value,omitempty"`
 }
 type RenderOptions struct {
-	ID string `json:"id"`
+	revision string
+	ID       string `json:"id"`
 	RenderDefaults
 }
 type RenderDefaults struct {
-	OutputDir   string   `json:"outputDir,omitempty"`
-	Orientation string   `json:"orientation,omitempty"`
-	Resolution  string   `json:"resolution,omitempty"`
-	Format      string   `json:"format,omitempty"`
-	FPS         int      `json:"fps,omitempty"`
-	Duration    float64  `json:"duration,omitempty"`
-	Text        *string  `json:"text,omitempty"`
-	Color       string   `json:"color,omitempty"`
-	Value       *float64 `json:"value,omitempty"`
-	Subtitle    *string  `json:"subtitle,omitempty"`
+	Params      map[string]any `json:"params,omitempty"`
+	OutputDir   string         `json:"outputDir,omitempty"`
+	Orientation string         `json:"orientation,omitempty"`
+	Resolution  string         `json:"resolution,omitempty"`
+	Format      string         `json:"format,omitempty"`
+	FPS         int            `json:"fps,omitempty"`
+	Duration    float64        `json:"duration,omitempty"`
+	Text        *string        `json:"text,omitempty"`
+	Color       string         `json:"color,omitempty"`
+	Value       *float64       `json:"value,omitempty"`
+	Subtitle    *string        `json:"subtitle,omitempty"`
 }
 type Task struct {
 	ID     string `json:"id"`
@@ -58,6 +67,8 @@ type Task struct {
 	Detail string `json:"detail"`
 }
 type Studio struct {
+	packMu       sync.RWMutex
+	packs        map[string]installedPack
 	queueMu      sync.Mutex
 	activeID     string
 	activeCancel context.CancelFunc
@@ -85,6 +96,10 @@ func openStudio(ctx context.Context, root string) (*Studio, error) {
 	raw, err := source.ReadFile("studio/templates.json")
 	if err == nil {
 		err = json.Unmarshal(raw, &s.items)
+		for i := range s.items {
+			s.items[i].Transparent = true
+			s.items[i].CatalogID = builtinSlots[s.items[i].ID]
+		}
 	}
 	if err == nil {
 		_, err = db.Exec("CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,state TEXT NOT NULL,input TEXT NOT NULL,output TEXT NOT NULL DEFAULT '',detail TEXT NOT NULL DEFAULT '',attempts INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS batch_items(batch_id TEXT NOT NULL, position INTEGER NOT NULL, task_id TEXT NOT NULL UNIQUE, PRIMARY KEY(batch_id,position))")
@@ -100,13 +115,25 @@ func openStudio(ctx context.Context, root string) (*Studio, error) {
 		return nil, err
 	}
 
+	if err := s.loadPacks(); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return s, nil
 }
 func (s *Studio) Search(query string) []Template {
 	out := []Template{}
 	q := strings.ToLower(strings.TrimSpace(query))
-	for _, item := range s.items {
-		if strings.Contains(strings.ToLower(item.Name+" "+item.ID+" "+item.Category+" "+item.Description), q) {
+	s.packMu.RLock()
+	all := append([]Template{}, s.items...)
+	for _, p := range s.packs {
+		all = append(all, asTemplate(p.manifest, p.state.Active))
+	}
+	s.packMu.RUnlock()
+	imported := all[len(s.items):]
+	sort.Slice(imported, func(i, j int) bool { return imported[i].ID < imported[j].ID })
+	for _, item := range all {
+		if strings.Contains(strings.ToLower(item.Name+" "+item.ID+" "+item.Category+" "+item.Description+" "+item.CatalogID+" "+strings.Join(item.Tags, " ")), q) {
 			out = append(out, item)
 		}
 	}
@@ -124,7 +151,26 @@ func (s *Studio) resolve(o *RenderOptions) (Template, error) {
 		}
 	}
 	if t.ID == "" {
-		return t, errors.New("未知动效")
+		installed, ok := s.installed(o.ID)
+		if !ok {
+			return t, errors.New("未知动效")
+		}
+		m := installed.manifest
+		if o.revision == "" {
+			o.revision = installed.state.Active
+		} else if o.revision != installed.state.Active {
+			var err error
+			m, err = pack.Load(s.versionDir(o.ID, o.revision))
+			if err != nil {
+				return t, err
+			}
+		}
+		t = asTemplate(m, o.revision)
+		if _, err := pack.Parameters(m, packValues(*o)); err != nil {
+			return t, err
+		}
+	} else if len(o.Params) > 0 {
+		return t, errors.New("内置样例使用顶层参数；params 适用于 v1 素材包")
 	}
 	if o.Orientation == "" {
 		o.Orientation = "landscape"
@@ -167,6 +213,22 @@ func (s *Studio) ExportSource(o RenderOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if o.revision != "" {
+		parent := filepath.Join(s.root, "workspace")
+		if err = os.MkdirAll(parent, 0700); err != nil {
+			return "", err
+		}
+		src := s.versionDir(o.ID, o.revision)
+		m, err := pack.Load(src)
+		if err != nil {
+			return "", err
+		}
+		gsap, err := gsapAsset()
+		if err != nil {
+			return "", err
+		}
+		return pack.Stage(src, m, o.Orientation, o.Resolution, packValues(o), o.Duration, parent, gsap)
+	}
 	dir := filepath.Join(s.root, "workspace", uuid.NewString())
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return "", err
@@ -186,7 +248,7 @@ func (s *Studio) ExportSource(o RenderOptions) (string, error) {
 	}
 	html := strings.NewReplacer("__W__", fmt.Sprint(width), "__H__", fmt.Sprint(height), "__D__", fmt.Sprint(t.Duration), "__PARAMS__", string(params)).Replace(string(raw))
 	js, _ := source.ReadFile("studio/motion.js")
-	gsap, err := assets.ReadFile("frontend/dist/motion/data.counter/landscape/gsap.min.js")
+	gsap, err := gsapAsset()
 	if err != nil {
 		return "", err
 	}
@@ -261,6 +323,72 @@ func (s *Studio) render(ctx context.Context, id string, o RenderOptions) (string
 	if err = cmd.Run(); err != nil {
 		os.Remove(out)
 		return "", fmt.Errorf("%w · %s", err, log.Name())
+	}
+	return out, nil
+}
+func gsapAsset() ([]byte, error) {
+	return assets.ReadFile("frontend/dist/motion/data.counter/landscape/gsap.min.js")
+}
+func asTemplate(m pack.Manifest, revision string) Template {
+	return Template{Transparent: m.Transparent, Loop: m.Loop, ID: m.ID, Name: m.Name, Category: m.Category, Duration: m.Duration, Description: m.Description, Tags: m.Tags, CatalogID: m.CatalogID, Revision: revision}
+}
+func packValues(o RenderOptions) map[string]any {
+	values := map[string]any{}
+	if o.Text != nil {
+		values["text"] = *o.Text
+	}
+	if o.Color != "" {
+		values["color"] = o.Color
+	}
+	if o.Value != nil {
+		values["value"] = *o.Value
+	}
+	if o.Subtitle != nil {
+		values["subtitle"] = *o.Subtitle
+	}
+	for k, v := range o.Params {
+		values[k] = v
+	}
+	return values
+}
+func (s *Studio) searchMCP(in SearchInput) []Template {
+	results := []Template{}
+	for _, t := range s.Search(in.Query) {
+		if in.Category != "" && t.Category != in.Category || in.Transparent != nil && *in.Transparent != t.Transparent {
+			continue
+		}
+		if in.Tag != "" {
+			matched := false
+			for _, tag := range t.Tags {
+				if strings.EqualFold(in.Tag, tag) {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
+		}
+		results = append(results, t)
+	}
+	return results
+}
+func authoringSpec() (map[string]any, error) {
+	guide, err := source.ReadFile("studio/AUTHORING.md")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"guide": string(guide)}
+	for key, path := range map[string]string{"schema": "studio/motion.schema.json", "example": "studio/examples/data.counter/motion.json"} {
+		data, err := source.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		var obj map[string]any
+		if err = json.Unmarshal(data, &obj); err != nil {
+			return nil, err
+		}
+		out[key] = obj
 	}
 	return out, nil
 }

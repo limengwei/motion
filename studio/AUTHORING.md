@@ -10,7 +10,8 @@
 画面要求：标题整行从裁切遮罩中揭示，横竖屏均保留安全边距。文案与主题色可改。
 只在 studio/packs/text.line-mask/ 内交付本项源码、本地资源和参数定义。
 按本文命令校验并试渲染横、竖屏各一次，其中一次替换默认参数。
-回复交付目录、可调参数、两次试渲染的尺寸和时长，以及尚未验证的项目。
+通过本机 HTTP MCP 调用 register_motion，提交目录绝对路径。
+回复交付目录、注册状态、版本、可调参数，以及两次试渲染结果。
 ~~~
 
 派发其他条目时替换编号、名称、ID 和画面要求。多个 Agent 可并行写各自目录。公共模板注册表、清单状态和桌面代码由集成人员统一维护。
@@ -96,6 +97,16 @@ ffprobe -v error -show_entries stream=width,height,pix_fmt:format=duration -of j
 
 交付前查看两份成片的起始、中间和结束画面，确认动作可见、长文案边界、图层位置及参数变化。透明叠加素材用 MOV 或 WebM 检查透明边缘，转场在安全区间内实际切一次底层镜头，循环背景拼接两个周期检查接缝。封面和拼图可随包提供，预览视频按需生成。交付摘要写明实测项目与结果。
 
-## 与当前桌面版的关系
+## 通过 MCP 提交
 
-v1 是供制作 Agent 交接、独立校验和试渲染的格式。当前桌面和 MCP 的内置资源仍来自 `studio/templates.json` 及共享样例脚本。放入 `studio/packs/` 后即可用上述工具试渲染；桌面扫描、入库和任意参数表单仍待接入。D01 参考包复用已有动效题目，清单仍为 160 款，其中 157 款待制作。
+Motion 运行后连接 `http://127.0.0.1:19428/mcp`。制作 Agent 可调用 `get_motion_authoring_spec({})` 读取本规范、Schema 和参考元数据。制作与试渲染完成后调用 `register_motion`，传本机可读的素材包目录绝对路径。
+
+~~~json
+{"directory":"D:/workspace/go/src/motion/studio/packs/text.line-mask"}
+~~~
+
+返回的 `id` 是模板 ID，`revision` 标识该版内容。首次入库返回 `registered`，原样重试返回 `already_registered`。Motion 将完整目录复制到应用数据目录；后续使用库内副本。首次入库即可通过 `search_motion` 搜索，在桌面预览、调参，或调用 `get_motion_manifest` 获取完整参数定义。
+
+相同 ID 的新内容通过 `propose_motion_update` 提交，参数同上。返回 `pending_review` 后由用户在桌面「更新审批」批准或拒绝。审批前仍使用原版，已排队的渲染任务继续使用入队时的版本。作者的工作目录可以继续修改。
+
+剪辑 Agent 调用 `render_motion` 或 `get_motion_source` 时，模板自定义参数放入 `params`。例如 `{"id":"text.line-mask","orientation":"portrait","format":"mov","params":{"text":"年度回顾"}}`。任务参数只应用于该次渲染。交付报告请列出模板 ID、版本、注册状态和实际试渲染结果。
