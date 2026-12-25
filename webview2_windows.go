@@ -3,30 +3,14 @@
 package main
 
 import (
+	"github.com/wailsapp/wails/v3/pkg/application"
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
 )
 
-// webview2KeyPaths 允许测试替换为独立注册表位置。
-var webview2KeyPaths = []string{
-	`SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9FC1F64}`,
-	`SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9FC1F64}`,
-}
-
-// webview2Installed 检测本机是否装有 WebView2 Runtime（按 EdgeUpdate 客户端登记的 pvda 版本）。
-func webview2Installed() bool {
-	for _, path := range webview2KeyPaths {
-		key, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.QUERY_VALUE)
-		if err != nil {
-			continue
-		}
-		version, _, err := key.GetStringValue("pvda")
-		key.Close()
-		if err == nil && version != "" {
-			return true
-		}
-	}
-	return false
+// 使用创建窗口时同一个 Wails 加载器探测到的版本，避免自行猜测注册表位置。
+func webview2Installed(info application.EnvironmentInfo) bool {
+	version, _ := info.PlatformInfo["WebView2"].(string)
+	return version != "" && version != "0.0.0.0"
 }
 
 // alertMissingWebview2 在没有 WebView2 时用原生消息框引导安装（此时 wails 窗口无法创建）。
