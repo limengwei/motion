@@ -9,6 +9,7 @@ require (
 	github.com/mono0x/trash v0.1.0
 	github.com/wailsapp/wails/v3 v3.1.0
 	golang.org/x/image v0.45.0
+	golang.org/x/sys v0.48.0
 	modernc.org/sqlite v1.44.3
 )
 
@@ -27,7 +28,6 @@ require (
 	golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f // indirect
 	golang.org/x/oauth2 v0.35.0 // indirect
 	golang.org/x/sync v0.23.0 // indirect
-	golang.org/x/sys v0.48.0 // indirect
 	golang.org/x/term v0.46.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 	modernc.org/libc v1.67.6 // indirect
