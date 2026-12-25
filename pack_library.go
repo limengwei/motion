@@ -202,7 +202,7 @@ func (s *Studio) RegisterPack(directory string) (PackReceipt, error) {
 	return s.importPack(directory, false)
 }
 
-var templateCategories = map[string]bool{"文字": true, "数据": true, "标注": true, "转场": true, "背景": true, "UI": true, "包装": true, "图形": true}
+var templateCategories = map[string]bool{"文字": true, "数据": true, "标注": true, "转场": true, "背景": true, "UI": true, "包装": true, "图形": true, "商品": true, "服装": true, "知识": true}
 
 // UpdateTemplateMeta 编辑已注册 v1 素材包的名称、描述、分类和标签并写回 motion.json；
 // 元数据变更按新版本发布，原版本目录保持不变（桌面 service 方法）。
@@ -211,7 +211,7 @@ func (s *Studio) UpdateTemplateMeta(id, name, description, category string, tags
 		return errors.New("名称与描述不能为空")
 	}
 	if !templateCategories[category] {
-		return errors.New("分类应为八类之一")
+		return errors.New("分类应为支持的类别之一")
 	}
 	if len(tags) == 0 {
 		return errors.New("至少填写一个标签")

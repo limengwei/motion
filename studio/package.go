@@ -100,6 +100,7 @@ func Load(dir string) (Manifest, error) {
 	categories := map[string][2]string{
 		"文字": {"T", "text"}, "数据": {"D", "data"}, "标注": {"A", "annotation"}, "转场": {"TR", "transition"},
 		"背景": {"BG", "background"}, "UI": {"U", "ui"}, "包装": {"P", "packaging"}, "图形": {"G", "shape"},
+		"商品": {"B2P", "product"}, "服装": {"B2F", "fashion"}, "知识": {"B2K", "knowledge"},
 	}
 	category := categories[m.Category]
 	if strings.TrimRight(m.CatalogID, "0123456789") != category[0] || strings.Split(m.ID, ".")[0] != category[1] || filepath.Base(filepath.Clean(dir)) != m.ID {

@@ -423,7 +423,7 @@ onUnmounted(() => {
               <div class="fields">
                 <label>名称<input v-model="draft.meta.name"></label>
                 <label>描述<textarea v-model="draft.meta.description" rows="3"></textarea></label>
-                <label>分类<select v-model="draft.meta.category"><option v-for="c in ['文字','数据','标注','转场','背景','UI','包装','图形']" :key="c" :value="c">{{ c }}</option></select></label>
+                <label>分类<select v-model="draft.meta.category"><option v-for="c in ['文字','数据','标注','转场','背景','UI','包装','图形','商品','服装','知识']" :key="c" :value="c">{{ c }}</option></select></label>
                 <label>标签（逗号分隔）<input v-model="draft.meta.tags"></label>
                 <small>保存后生成新版本，原版本保留为历史。</small>
                 <button :disabled="savingMeta || !draft.meta.name.trim()" @click="saveMeta">{{ savingMeta?'正在保存…':'保存信息' }}</button>
