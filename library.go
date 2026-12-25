@@ -603,7 +603,23 @@ func (s *Studio) Environment() map[string]string {
 	for _, n := range []string{"node", "ffmpeg", "ffprobe"} {
 		out[n], _ = exec.LookPath(n)
 	}
+	// CLI 可用时用 doctor 的版本详情补充展示；doctor 不可用不影响基础探测。
+	if out["HyperFrames"] != "" {
+		if ready, details, err := doctorReport(); err == nil {
+			out["Doctor"] = fmt.Sprintf("renderReady=%v", ready)
+			for key, name := range map[string]string{"node": "Node.js", "ffmpeg": "FFmpeg", "ffprobe": "FFprobe"} {
+				if detail := details[name]; detail != "" {
+					out[key] = detail
+				}
+			}
+		}
+	}
 	return out
+}
+
+// ProbeRender 提交一段 1 秒内置样例试渲染，用于在设置页验证依赖与队列健康（origin=probe）。
+func (s *Studio) ProbeRender() (Task, error) {
+	return s.submit(RenderOptions{ID: "data.counter", RenderDefaults: RenderDefaults{Duration: 1, Format: "mp4"}}, "probe")
 }
 func (s *Studio) render(ctx context.Context, id string, input queuedRender) (string, error) {
 	o := input.RenderOptions

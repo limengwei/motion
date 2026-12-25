@@ -76,6 +76,15 @@ export function Presets(id: string): $CancellablePromise<{ [_ in string]?: { [_ 
     });
 }
 
+/**
+ * ProbeRender 提交一段 1 秒内置样例试渲染，用于在设置页验证依赖与队列健康（origin=probe）。
+ */
+export function ProbeRender(): $CancellablePromise<$models.Task> {
+    return $Call.ByID(1469702228).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
 export function RegisterPack(directory: string): $CancellablePromise<$models.PackReceipt> {
     return $Call.ByID(1407557550, directory).then(($result: any) => {
         return $$createType8($result);

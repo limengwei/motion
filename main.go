@@ -60,6 +60,10 @@ func main() {
 		<-ctx.Done()
 		return
 	}
+	if !webview2Installed() {
+		alertMissingWebview2()
+		return
+	}
 	app := application.New(application.Options{Name: "Motion", Description: "本地动效素材管理器", Services: []application.Service{application.NewService(studio)}, Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: previewFonts}})
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{Title: "Motion · 动效素材库", Width: 1240, Height: 820, BackgroundColour: application.NewRGB(18, 20, 25), URL: "/"})
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {

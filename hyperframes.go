@@ -1,16 +1,50 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // cli resolves the actual program used by both diagnostics and the render worker.
 func cli() string {
 	exe, _ := os.Executable()
 	return findHyperFrames(filepath.Dir(exe))
+}
+
+// doctorReport 在 HyperFrames CLI 可用时执行 doctor --json，返回渲染就绪态与各项检测详情。
+func doctorReport() (bool, map[string]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := hyperframesCommand(ctx, "doctor", "--json")
+	cmd.Env = append(os.Environ(), "HYPERFRAMES_NO_TELEMETRY=1")
+	raw, err := cmd.Output()
+	if err != nil {
+		return false, nil, err
+	}
+	return parseDoctor(raw)
+}
+
+func parseDoctor(raw []byte) (bool, map[string]string, error) {
+	var report struct {
+		RenderReady bool `json:"renderReady"`
+		Checks      []struct {
+			Name   string `json:"name"`
+			Detail string `json:"detail"`
+		} `json:"checks"`
+	}
+	if err := json.Unmarshal(raw, &report); err != nil {
+		return false, nil, err
+	}
+	details := map[string]string{}
+	for _, c := range report.Checks {
+		details[c.Name] = c.Detail
+	}
+	return report.RenderReady, details, nil
 }
 
 func findHyperFrames(appDir string) string {

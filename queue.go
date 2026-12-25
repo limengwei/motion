@@ -131,15 +131,17 @@ func inherit(task RenderOptions, defaults RenderDefaults) RenderOptions {
 	return task
 }
 func (s *Studio) ready() error {
-	env := s.Environment()
-	for _, n := range []string{"node", "ffmpeg", "ffprobe", "HyperFrames", "Chromium"} {
-		if env[n] != "" {
-			continue
+	// 直接探测基础依赖；Environment 中的 doctor 增强仅供展示，不作为入队判据。
+	if cli() == "" {
+		return errors.New("未找到 HyperFrames CLI。请运行 npm install --global hyperframes@0.10.69，或设置 MOTION_HYPERFRAMES_CLI 后重启 Motion")
+	}
+	if browser() == "" {
+		return errors.New("缺少 Chromium，请检查运行环境")
+	}
+	for _, n := range []string{"node", "ffmpeg", "ffprobe"} {
+		if p, _ := exec.LookPath(n); p == "" {
+			return fmt.Errorf("缺少 %s，请检查运行环境", n)
 		}
-		if n == "HyperFrames" {
-			return errors.New("未找到 HyperFrames CLI。请运行 npm install --global hyperframes@0.10.69，或设置 MOTION_HYPERFRAMES_CLI 后重启 Motion")
-		}
-		return fmt.Errorf("缺少 %s，请检查运行环境", n)
 	}
 	return nil
 }
