@@ -101,6 +101,12 @@ func inherit(task RenderOptions, defaults RenderDefaults) RenderOptions {
 	if task.Duration == 0 {
 		task.Duration = defaults.Duration
 	}
+	if task.DurationPolicy == "" {
+		task.DurationPolicy = defaults.DurationPolicy
+	}
+	if task.Segments == nil {
+		task.Segments = defaults.Segments
+	}
 	if task.Color == "" {
 		task.Color = defaults.Color
 	}
@@ -162,7 +168,8 @@ func (s *Studio) enqueue(input BatchInput, group bool, origin string) (Batch, er
 		if err == nil {
 			jobs[i].id = uuid.NewString()
 			var cut *TaskCut
-			if t.Cut != nil {
+			// 非等比策略改变了进度与时间的映射，切点换算不再可靠。
+			if t.Cut != nil && o.Segments == nil && (o.DurationPolicy == "" || o.DurationPolicy == "scale") {
 				c := computeTaskCut(*t.Cut, o.Duration, o.FPS)
 				cut = &c
 			}

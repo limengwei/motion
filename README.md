@@ -104,6 +104,10 @@ wails3 dev
 
 渲染任务可传入本机绝对路径的 PNG、JPEG 或 WebP 图片，例如 `{"id":"packaging.lower-third","image":"D:/photos/avatar.png"}`；v1 素材包的图片参数通过 `params` 传入，如 `{"params":{"avatar":"D:/photos/avatar.png"}}`。提交时会校验路径存在，渲染前图片被复制进任务源码副本的 `inputs/` 目录并改写为相对引用，因此渲染期间原文件可被移动，工作副本快照也保持自包含。
 
+### 时长策略
+
+内置样例支持按任务覆盖时长节奏：`durationPolicy` 可选 `scale`（默认，等比伸缩）、`fixed`（保持原生节奏，动画结束后定格）、`loop`（原生节奏循环填充）和 `hold`（入场退场保持原生节奏，停留段伸缩至总时长）。`hold` 也可通过 `segments` 显式指定 `{"enter":0.5,"hold":3,"exit":1}` 三段时长，三段之和必须等于总时长，入队前校验。示例：`{"id":"transition.shutters","duration":4.5,"durationPolicy":"hold","format":"mp4"}`。批量任务可在 `defaults` 中统一指定。非默认策略会改变进度与时间的映射，转场任务此时不附带推荐切点。v1 素材包的时长策略声明待素材规范扩展后支持，当前对包请求策略会返回字段错误。
+
 渲染失败后最多自动重试两次。应用重启时恢复未完成的队列。指定 `outputDir` 时请使用已有可写目录的绝对路径。
 
 ## 桌面预览与导出

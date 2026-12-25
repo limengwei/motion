@@ -46,6 +46,9 @@ type Template struct {
 	Subtitle    string                `json:"subtitle,omitempty"`
 	Value       float64               `json:"value,omitempty"`
 	Image       string                `json:"image,omitempty"`
+
+	// NativeDuration 是模板声明的默认时长，供时长策略换算原生节奏。
+	NativeDuration float64 `json:"-"`
 }
 
 // 转场以总时长的比例声明完全遮挡区间与推荐切点，实际帧数按任务时长和帧率换算。
@@ -58,25 +61,41 @@ type CutSpec struct {
 var builtinCuts = map[string]CutSpec{
 	"transition.shutters": {At: 0.5, From: 0.43, To: 0.57},
 }
+
+// 内置样例的时间相位（入场、停留、退场占原生时长的比例），供 hold 策略与分段调整使用。
+var builtinPhases = map[string][3]float64{
+	"transition.shutters":   {0.43, 0.14, 0.43},
+	"packaging.lower-third": {1.0 / 6, 1 - 1.0/6 - 1.0/8, 1.0 / 8},
+	"data.counter":          {1.0 / 12, 1 - 1.0/12, 0},
+}
 type RenderOptions struct {
 	revision string
 	ID       string `json:"id"`
 	RenderDefaults
 }
 type RenderDefaults struct {
-	Preset      *string        `json:"preset,omitempty"`
-	Params      map[string]any `json:"params,omitempty"`
-	OutputDir   string         `json:"outputDir,omitempty"`
-	Orientation string         `json:"orientation,omitempty"`
-	Resolution  string         `json:"resolution,omitempty"`
-	Format      string         `json:"format,omitempty"`
-	FPS         int            `json:"fps,omitempty"`
-	Duration    float64        `json:"duration,omitempty"`
-	Text        *string        `json:"text,omitempty"`
-	Color       string         `json:"color,omitempty"`
-	Value       *float64       `json:"value,omitempty"`
-	Subtitle    *string        `json:"subtitle,omitempty"`
-	Image       *string        `json:"image,omitempty"`
+	Preset         *string         `json:"preset,omitempty"`
+	Params         map[string]any  `json:"params,omitempty"`
+	OutputDir      string          `json:"outputDir,omitempty"`
+	Orientation    string          `json:"orientation,omitempty"`
+	Resolution     string          `json:"resolution,omitempty"`
+	Format         string          `json:"format,omitempty"`
+	FPS            int             `json:"fps,omitempty"`
+	Duration       float64         `json:"duration,omitempty"`
+	DurationPolicy string          `json:"durationPolicy,omitempty"`
+	Segments       *TimingSegments `json:"segments,omitempty"`
+	Text           *string         `json:"text,omitempty"`
+	Color          string          `json:"color,omitempty"`
+	Value          *float64        `json:"value,omitempty"`
+	Subtitle       *string         `json:"subtitle,omitempty"`
+	Image          *string         `json:"image,omitempty"`
+}
+
+// TimingSegments 显式指定入场、停留和退场时长，三段之和须等于总时长。
+type TimingSegments struct {
+	Enter float64 `json:"enter"`
+	Hold  float64 `json:"hold"`
+	Exit  float64 `json:"exit"`
 }
 type Task struct {
 	ID     string   `json:"id"`
@@ -257,6 +276,34 @@ func (s *Studio) resolve(o *RenderOptions) (Template, error) {
 		}
 		t.Image = *o.Image
 	}
+	if o.DurationPolicy != "" || o.Segments != nil {
+		if o.revision != "" {
+			return t, errors.New("素材包暂不支持时长策略")
+		}
+		if o.DurationPolicy == "" {
+			o.DurationPolicy = "hold"
+		}
+		switch o.DurationPolicy {
+		case "scale", "fixed", "loop", "hold":
+		default:
+			return t, errors.New("durationPolicy 应为 scale、fixed、loop 或 hold")
+		}
+		if o.Segments != nil && o.DurationPolicy != "hold" {
+			return t, errors.New("segments 仅适用于 hold 策略")
+		}
+		if o.DurationPolicy == "hold" {
+			if _, ok := builtinPhases[o.ID]; !ok {
+				return t, errors.New("该模板不支持 hold 策略")
+			}
+			if o.Segments != nil {
+				s := *o.Segments
+				if s.Enter < 0 || s.Hold < 0 || s.Exit < 0 || math.Abs(s.Enter+s.Hold+s.Exit-o.Duration) > 1e-9 {
+					return t, errors.New("segments 三段之和应等于总时长且各项非负")
+				}
+			}
+		}
+	}
+	t.NativeDuration = t.Duration
 	t.Duration = o.Duration
 	return t, nil
 }
@@ -325,6 +372,57 @@ func embedInputImages(dir string, values map[string]any) error {
 	}
 	return nil
 }
+// builtinTimingScript 在内置样例页面注入时长策略配置与适配器：
+// scale 等比（默认）、fixed 固定原生节奏、loop 循环填充、hold 调整停留或按分段重排节奏。
+func builtinTimingScript(t Template, o RenderOptions) string {
+	policy := o.DurationPolicy
+	if policy == "" {
+		if o.Segments == nil {
+			return ""
+		}
+		policy = "hold"
+	}
+	cfg := struct {
+		Policy   string          `json:"policy"`
+		Duration float64         `json:"duration"`
+		Native   float64         `json:"native"`
+		Phases   *[3]float64     `json:"phases,omitempty"`
+		Segments *TimingSegments `json:"segments,omitempty"`
+	}{Policy: policy, Duration: o.Duration, Native: t.NativeDuration}
+	if policy == "hold" {
+		phases := builtinPhases[t.ID]
+		cfg.Phases = &phases
+		cfg.Segments = o.Segments
+	}
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		return ""
+	}
+	return `<script>window.__MOTION_TIMING__=` + string(data) + `;</script>` + builtinTimingAdapter
+}
+
+const builtinTimingAdapter = `<script>(function(){
+var c=window.__MOTION_TIMING__;if(!c)return;
+var tl=window.__timelines&&window.__timelines.motion;if(!tl)return;
+if(c.policy==='fixed'||c.policy==='loop'){
+tl.timeScale(c.duration/c.native);
+if(c.policy==='loop')tl.repeat(-1);
+return;
+}
+var p=c.phases;if(!p)return;
+var e=c.segments?c.segments.enter:c.native*p[0];
+var x=c.segments?c.segments.exit:c.native*p[2];
+if(c.duration-e-x<0)return;
+var pe=p[0],px=1-p[2],a=e/c.duration,b=1-x/c.duration;
+var tw=tl.getChildren(false,true,true)[0];
+if(!tw)return;
+tw.ease(function(t){
+if(t<a)return pe*(a?t/a:0);
+if(t>=b)return px+(1-px)*((t-b)/(1-b||1));
+return pe+(px-pe)*((t-a)/((b-a)||1));
+});
+})();</script>`
+
 func (s *Studio) ExportSource(o RenderOptions) (string, error) {
 	w, err := s.createWorkspace(o)
 	return w.Directory, err
@@ -390,6 +488,9 @@ func (s *Studio) stageSource(o *RenderOptions) (string, error) {
 		return "", err
 	}
 	html := strings.NewReplacer("__W__", fmt.Sprint(width), "__H__", fmt.Sprint(height), "__D__", fmt.Sprint(t.Duration), "__PARAMS__", string(params)).Replace(string(raw))
+	if script := builtinTimingScript(t, *o); script != "" {
+		html = strings.Replace(html, "</body>", script+"</body>", 1)
+	}
 	js, _ := source.ReadFile("studio/motion.js")
 	gsap, err := gsapAsset()
 	if err != nil {
