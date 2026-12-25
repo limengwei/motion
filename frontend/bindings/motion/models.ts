@@ -42,6 +42,12 @@ export interface PackReview {
     "directory": string;
 }
 
+export interface QueueOverview {
+    "concurrency": number;
+    "occupied": number;
+    "queued": number;
+}
+
 export interface RenderDefaults {
     "params"?: { [_ in string]?: any } | null;
     "outputDir"?: string;

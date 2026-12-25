@@ -37,7 +37,16 @@ func main() {
 	if err = studio.serve(ctx); err != nil {
 		log.Fatal(err)
 	}
-	go studio.worker(ctx)
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		studio.worker(ctx)
+	}()
+	defer func() {
+		stop()
+		<-workerDone
+		studio.db.Close()
+	}()
 	if *headless {
 		log.Print(studio.Endpoint)
 		<-ctx.Done()

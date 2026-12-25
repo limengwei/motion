@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"os"
@@ -117,5 +118,99 @@ func TestBatchQueueLifecycle(t *testing.T) {
 	status, err := s.Status(single.ID)
 	if err != nil || status.State != "queued" {
 		t.Fatalf("recovery: %+v, %v", status, err)
+	}
+}
+
+func TestSharedConcurrencyAndTargetedCancellation(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	s, err := openStudio(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.db.Close()
+	// Interleave a batch with two unrelated jobs in submission order.
+	for _, id := range []string{"batch-1", "desktop", "batch-2", "batch-3", "next"} {
+		if _, err := s.db.Exec("INSERT INTO tasks(id,state,input) VALUES(?,'queued','{}')", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for pos, id := range []string{"batch-1", "batch-2", "batch-3"} {
+		if _, err := s.db.Exec("INSERT INTO batch_items VALUES('batch',?,?)", pos, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	claim := func(id string) (claimedTask, context.Context) {
+		t.Helper()
+		job, run, err := s.claim(ctx)
+		if err != nil || job.id != id {
+			t.Fatalf("wanted %s, claimed %+v: %v", id, job, err)
+		}
+		return job, run
+	}
+	assertFull := func() {
+		t.Helper()
+		if job, _, err := s.claim(ctx); !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("new claim at capacity: %+v, %v", job, err)
+		}
+	}
+	finishCancelled := func(job claimedTask) {
+		t.Helper()
+		if err := s.finish(ctx, job, RenderOptions{}, "", context.Canceled); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, firstCtx := claim("batch-1")
+	assertFull()
+	if err := s.SetRenderConcurrency(3); err != nil {
+		t.Fatal(err)
+	}
+	other, otherCtx := claim("desktop")
+	second, secondCtx := claim("batch-2")
+	assertFull()
+	if err := s.SetRenderConcurrency(1); err != nil {
+		t.Fatal(err)
+	}
+	if firstCtx.Err() != nil || secondCtx.Err() != nil || otherCtx.Err() != nil {
+		t.Fatal("lowering concurrency interrupted active jobs")
+	}
+	if err := s.SetRenderConcurrency(0); err == nil {
+		t.Fatal("accepted zero concurrency")
+	}
+	if err := s.SetRenderConcurrency(-1); err == nil {
+		t.Fatal("accepted negative concurrency")
+	}
+	batch, err := s.CancelBatch("batch")
+	if err != nil || batch.Counts["cancelled"] != 3 || firstCtx.Err() == nil || secondCtx.Err() == nil || otherCtx.Err() != nil {
+		t.Fatalf("batch cancellation: %+v, %v", batch, err)
+	}
+	overview, err := s.RenderQueue()
+	if err != nil || overview != (QueueOverview{Concurrency: 1, Occupied: 3, Queued: 1}) {
+		t.Fatalf("unexpected queue while renderers exit: %+v, %v", overview, err)
+	}
+	finishCancelled(first)
+	assertFull()
+	finishCancelled(second)
+	assertFull()
+	if _, err := s.CancelTask(other.id); err != nil || otherCtx.Err() == nil {
+		t.Fatalf("cancel single job: %v", err)
+	}
+	finishCancelled(other)
+	last, _ := claim("next")
+	if _, err := s.CancelTask(last.id); err != nil {
+		t.Fatal(err)
+	}
+	finishCancelled(last)
+	if err := s.SetRenderConcurrency(2); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := openStudio(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.db.Close()
+	overview, err = reopened.RenderQueue()
+	if err != nil || overview != (QueueOverview{Concurrency: 2}) {
+		t.Fatalf("reopened: %+v, %v", overview, err)
 	}
 }

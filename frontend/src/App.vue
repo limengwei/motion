@@ -5,6 +5,7 @@ import type {Template,Task} from '../bindings/motion/models'
 import HistoryView from './HistoryView.vue'
 import {isActive,stateLabel} from './renderState'
 import PackFields from './PackFields.vue'
+import QueueSettings from './QueueSettings.vue'
 import { Dialogs } from '@wailsio/runtime'
 import { PendingUpdates, RegisterPack, ReviewUpdate } from '../bindings/motion/studio'
 import type { PackReview } from '../bindings/motion/models'
@@ -69,7 +70,7 @@ onMounted(()=>{void refresh();void reloadLibrary();refreshTimer=setInterval(()=>
 onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEventListener('focus',reloadLibrary)})
 </script>
 <template><div class="shell"><aside><header><img src="/motion/icon.png" alt=""><b>Motion</b></header>
-<nav><button :class="{chosen:page==='library'}" @click="page='library'">素材库</button><button :class="{chosen:page==='history'}" @click="page='history'">生成记录</button><button :class="{chosen:page==='env'}" @click="page='env';refresh()">运行环境</button></nav>
+<nav><button :class="{chosen:page==='library'}" @click="page='library'">素材库</button><button :class="{chosen:page==='history'}" @click="page='history'">生成记录</button><button :class="{chosen:page==='env'}" @click="page='env';refresh()">运行设置</button></nav>
 <button v-if="pending.length || page==='review'" :class="{chosen:page==='review'}" @click="page='review'">更新审批 <i>{{pending.length}}</i></button><small>动效分类</small><button v-for="c in categories" :key="c" :class="{mark:c===category&&page==='library'}" @click="category=c;page='library'">{{c}} <i>{{items.filter(x=>c==='全部'||c===x.category).length}}</i></button>
 <footer><span class="dot"></span>{{checks.MCP?'本机 MCP 已启动':'本机服务'}}</footer></aside>
 <main><template v-if="page==='library'"><div class="heading"><h1>动效素材库</h1><input v-model="query" type="search" placeholder="搜索动效、分类…" aria-label="搜索动效"></div>
@@ -79,7 +80,7 @@ onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEv
 <p v-if="!filtered.length">没有匹配的动效</p></template>
 <template v-else-if="page==='review'"><div class="heading"><h1>更新审批</h1></div><p v-if="!pending.length">没有待审批的更新</p><section v-for="p in pending" :key="p.pending"><h2>{{p.name}}</h2><p>{{p.id}} · 当前 {{p.active.slice(0,8)}} → 待审 {{p.pending.slice(0,8)}}</p><div class="comparison"><figure v-for="version in [{label:'当前版本',rev:p.active},{label:'待审版本',rev:p.pending}]" :key="version.rev"><figcaption>{{version.label}}</figcaption><div class="frame" :class="orientation"><iframe sandbox="allow-scripts" :title="version.label" :src="packURL(p.id,version.rev)+'?play=1'"></iframe></div></figure></div><p style="overflow-wrap:anywhere">{{p.directory}}</p><button @click="review(p,false)">拒绝</button> <button @click="review(p,true)">批准使用此版本</button></section></template>
 <HistoryView v-else-if="page==='history'" :templates="items" @removed="id => { if (task?.id === id) task = undefined }" />
-<template v-else><div class="heading"><h1>运行环境</h1><button @click="refresh">重新检测</button></div><div class="env" v-for="(value,key) in checks" :key="key"><b>{{key}}</b><code>{{value||'未检测到'}}</code></div><p>手动安装缺失工具后重新检测。可用 MOTION_HYPERFRAMES_CLI 和 HYPERFRAMES_BROWSER_PATH 指定路径。</p></template>
+<template v-else><div class="heading"><h1>运行设置</h1></div><QueueSettings/><div class="heading"><h2>运行环境</h2><button @click="refresh">重新检测</button></div><div class="env" v-for="(value,key) in checks" :key="key"><b>{{key}}</b><code>{{value||'未检测到'}}</code></div><p>手动安装缺失工具后重新检测。可用 MOTION_HYPERFRAMES_CLI 和 HYPERFRAMES_BROWSER_PATH 指定路径。</p></template>
 <p role="alert" v-if="problem" class="error">{{problem}}</p>
 </main><article v-if="active&&page==='library'"><div class="heading"><h2>{{active.name}}</h2><button aria-label="关闭详情" @click="drafts.set(active.id,{text,color});active=undefined">×</button></div>
 <div class="frame" :class="orientation"><iframe sandbox="allow-scripts" :title="active.name" :src="preview(active,true,true)"></iframe></div><p>{{active.description}}</p>

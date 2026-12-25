@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -202,21 +203,26 @@ func (s *Studio) Status(id string) (Task, error) {
 func (s *Studio) cancelTasks(where string, id string) error {
 	s.queueMu.Lock()
 	defer s.queueMu.Unlock()
-	_, err := s.db.Exec("UPDATE tasks SET state='cancelled' WHERE state IN ('queued','running') AND "+where, id)
+	rows, err := s.db.Query("UPDATE tasks SET state='cancelled' WHERE state IN ('queued','running') AND "+where+" RETURNING id", id)
 	if err != nil {
 		return err
 	}
-	if s.activeCancel != nil {
-		active, err := s.Status(s.activeID)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil // The cancelled task was removed while its process was exiting.
-		}
-		if err != nil {
+	defer rows.Close()
+	var stopping []context.CancelFunc
+	for rows.Next() {
+		var taskID string
+		if err := rows.Scan(&taskID); err != nil {
 			return err
 		}
-		if active.State == "cancelled" {
-			s.activeCancel()
+		if cancel := s.active[taskID]; cancel != nil {
+			stopping = append(stopping, cancel)
 		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, cancel := range stopping {
+		cancel()
 	}
 	return nil
 }
@@ -299,12 +305,15 @@ func (s *Studio) claim(ctx context.Context) (claimedTask, context.Context, error
 	s.queueMu.Lock()
 	defer s.queueMu.Unlock()
 	var t claimedTask
+	if len(s.active) >= s.concurrency {
+		return t, nil, sql.ErrNoRows
+	}
 	err := s.db.QueryRowContext(ctx, "UPDATE tasks SET state='running', attempts=attempts+1 WHERE id=(SELECT id FROM tasks WHERE state='queued' ORDER BY rowid LIMIT 1) RETURNING id,input,attempts").Scan(&t.id, &t.raw, &t.attempt)
 	if err != nil {
 		return t, nil, err
 	}
 	taskCtx, cancel := context.WithCancel(ctx)
-	s.activeID, s.activeCancel = t.id, cancel
+	s.active[t.id] = cancel
 	return t, taskCtx, nil
 }
 func (s *Studio) outputPath(id string, o RenderOptions) string {
@@ -317,11 +326,11 @@ func (s *Studio) outputPath(id string, o RenderOptions) string {
 func (s *Studio) finish(ctx context.Context, t claimedTask, options RenderOptions, staged string, renderErr error) error {
 	s.queueMu.Lock()
 	defer s.queueMu.Unlock()
-	if s.activeCancel != nil {
-		s.activeCancel()
-		s.activeCancel = nil
-		s.activeID = ""
+	if cancel := s.active[t.id]; cancel != nil {
+		cancel()
+		delete(s.active, t.id)
 	}
+	defer s.notify()
 	if staged != "" {
 		defer os.Remove(staged)
 	}
@@ -363,30 +372,38 @@ func (s *Studio) finish(ctx context.Context, t claimedTask, options RenderOption
 	return err
 }
 func (s *Studio) worker(ctx context.Context) {
+	var renders sync.WaitGroup
+	defer renders.Wait()
 	for ctx.Err() == nil {
 		t, taskCtx, err := s.claim(ctx)
-		if err != nil {
-			if !errors.Is(err, sql.ErrNoRows) && ctx.Err() == nil {
-				fmt.Fprintln(os.Stderr, "Motion queue:", err)
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-s.wake:
-			case <-time.After(2 * time.Second):
-			}
+		if err == nil {
+			renders.Go(func() { s.runClaimed(ctx, taskCtx, t) })
 			continue
 		}
-		var input queuedRender
-		var staged string
-		err = json.Unmarshal([]byte(t.raw), &input)
-		o := input.RenderOptions
-		o.revision = input.Revision
-		if err == nil {
-			staged, err = s.render(taskCtx, t.id, o)
-		}
-		if err = s.finish(ctx, t, o, staged, err); err != nil && ctx.Err() == nil {
+		var retry <-chan time.Time
+		if !errors.Is(err, sql.ErrNoRows) && ctx.Err() == nil {
 			fmt.Fprintln(os.Stderr, "Motion queue:", err)
+			retry = time.After(2 * time.Second)
 		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.wake:
+		case <-retry:
+		}
+	}
+}
+
+func (s *Studio) runClaimed(ctx, taskCtx context.Context, t claimedTask) {
+	var input queuedRender
+	var staged string
+	err := json.Unmarshal([]byte(t.raw), &input)
+	o := input.RenderOptions
+	o.revision = input.Revision
+	if err == nil {
+		staged, err = s.render(taskCtx, t.id, o)
+	}
+	if err = s.finish(ctx, t, o, staged, err); err != nil && ctx.Err() == nil {
+		fmt.Fprintln(os.Stderr, "Motion queue:", err)
 	}
 }

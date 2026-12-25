@@ -48,6 +48,7 @@ func (s *Studio) serve(ctx context.Context) error {
 	})
 	registerTool(server, "render_motion", "提交异步渲染并立即返回任务 ID", func(o RenderOptions) (Task, error) { return s.submit(o, "mcp") })
 	registerTool(server, "get_render_task", "查询状态、成品绝对路径和错误", func(p TaskInput) (Task, error) { return s.Status(p.ID) })
+	registerTool(server, "get_render_queue", "查看渲染并发上限、已占用名额和等待任务数", func(struct{}) (QueueOverview, error) { return s.RenderQueue() })
 	registerTool(server, "render_batch", "整批校验并异步提交多个渲染任务", func(b BatchInput) (Batch, error) { return s.enqueue(b, true, "mcp") })
 	registerTool(server, "get_render_batch", "按输入顺序查询批次内各项状态与成品", func(p TaskInput) (Batch, error) { return s.BatchStatus(p.ID) })
 	registerTool(server, "cancel_render_batch", "取消批次内尚未完成的任务", func(p TaskInput) (Batch, error) { return s.CancelBatch(p.ID) })

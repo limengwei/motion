@@ -53,6 +53,10 @@ export function RegisterPack(directory: string): $CancellablePromise<$models.Pac
     return $Call.ByID(1407557550, directory);
 }
 
+export function RenderQueue(): $CancellablePromise<$models.QueueOverview> {
+    return $Call.ByID(3268731241);
+}
+
 export function RetryTask(id: string): $CancellablePromise<$models.Task> {
     return $Call.ByID(2943230845, id);
 }
@@ -63,6 +67,10 @@ export function ReviewUpdate(id: string, revision: string, approve: boolean): $C
 
 export function Search(query: string): $CancellablePromise<$models.Template[] | null> {
     return $Call.ByID(1978722658, query);
+}
+
+export function SetRenderConcurrency(limit: number): $CancellablePromise<void> {
+    return $Call.ByID(976524337, limit);
 }
 
 export function Status(id: string): $CancellablePromise<$models.Task> {

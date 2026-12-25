@@ -13,6 +13,7 @@ export type {
     HistoryPage,
     PackReceipt,
     PackReview,
+    QueueOverview,
     RenderDefaults,
     RenderOptions,
     Task,

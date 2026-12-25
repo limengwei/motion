@@ -67,16 +67,16 @@ type Task struct {
 	Detail string `json:"detail"`
 }
 type Studio struct {
-	packMu       sync.RWMutex
-	packs        map[string]installedPack
-	queueMu      sync.Mutex
-	activeID     string
-	activeCancel context.CancelFunc
-	db           *sql.DB
-	root         string
-	items        []Template
-	wake         chan struct{}
-	Endpoint     string
+	packMu      sync.RWMutex
+	packs       map[string]installedPack
+	queueMu     sync.Mutex
+	active      map[string]context.CancelFunc
+	concurrency int
+	db          *sql.DB
+	root        string
+	items       []Template
+	wake        chan struct{}
+	Endpoint    string
 }
 
 func openStudio(ctx context.Context, root string) (*Studio, error) {
@@ -92,7 +92,7 @@ func openStudio(ctx context.Context, root string) (*Studio, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	s := &Studio{db: db, root: root, wake: make(chan struct{}, 1)}
+	s := &Studio{db: db, root: root, wake: make(chan struct{}, 1), active: make(map[string]context.CancelFunc)}
 	raw, err := source.ReadFile("studio/templates.json")
 	if err == nil {
 		err = json.Unmarshal(raw, &s.items)
@@ -115,6 +115,10 @@ func openStudio(ctx context.Context, root string) (*Studio, error) {
 		return nil, err
 	}
 
+	if err := s.loadQueueSettings(ctx); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err := s.loadPacks(); err != nil {
 		db.Close()
 		return nil, err
