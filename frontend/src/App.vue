@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {ref,computed,onMounted,onUnmounted} from 'vue'
-import {Search,Environment,Submit,ExportSource,Status} from '../bindings/motion/studio'
+import {Search,Environment,Submit,ExportSource,Status,ToggleFavorite} from '../bindings/motion/studio'
 import type {Template,Task} from '../bindings/motion/models'
 import HistoryView from './HistoryView.vue'
 import {isActive,stateLabel} from './renderState'
@@ -38,14 +38,21 @@ const policyOptions = computed(() => {
   const fallback = a.durationPolicy?.default || 'scale'
   return [{ value: '', label: policyLabels[fallback] ?? fallback + '（默认）', }, ...allowed.map(p => ({ value: p, label: policyLabels[p] ?? p }))]
 })
-const hovering=ref(''), zoom=ref(260), task=ref<Task>(), busy=ref(false)
-const filtered=computed(()=>items.value.filter(x=>(category.value==='全部'||category.value===x.category)&&[x.name,x.category,x.description,x.id,x.catalogId,...(x.tags??[])].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())))
+const hovering=ref(''), zoom=ref(260), task=ref<Task>(), busy=ref(false), favoriteOnly=ref(false)
+const filtered=computed(()=>items.value.filter(x=>(category.value==='全部'||category.value===x.category)&&(!favoriteOnly.value||x.favorite)&&[x.name,x.category,x.description,x.id,x.catalogId,...(x.tags??[])].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())))
 const categories=computed(()=>['全部',...new Set(items.value.map(x=>x.category))])
 const pending=ref<PackReview[]>([]), packParams=ref<Record<string,unknown>>({}), packValid=ref(false)
 const packDrafts=new Map<string,Record<string,unknown>>()
 const packPreset=ref(''), presetDrafts=new Map<string,string>()
 let refreshTimer:ReturnType<typeof setInterval>
 let loading=false
+async function toggleFav(item:Template){
+ try{
+  await ToggleFavorite(item.id)
+  item.favorite=!item.favorite
+  if(active.value?.id===item.id)active.value={...active.value,favorite:item.favorite}
+ }catch(e){problem.value=String(e)}
+}
 async function reloadLibrary(){
  if(loading)return
  loading=true
@@ -131,13 +138,13 @@ onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEv
 <button v-if="pending.length || page==='review'" :class="{chosen:page==='review'}" @click="page='review'">更新审批 <i>{{pending.length}}</i></button><small>动效分类</small><button v-for="c in categories" :key="c" :class="{mark:c===category&&page==='library'}" @click="category=c;page='library'">{{c}} <i>{{items.filter(x=>c==='全部'||c===x.category).length}}</i></button>
 <footer><span class="dot"></span>{{checks.MCP?'本机 MCP 已启动':'本机服务'}}</footer></aside>
 <main><button class="nav-toggle" aria-controls="navigation" :aria-expanded="!navCollapsed" @click="navCollapsed=!navCollapsed">{{navCollapsed?'展开导航':'收起导航'}}</button><template v-if="page==='library'"><div class="heading"><h1>动效素材库</h1><input v-model="query" type="search" placeholder="搜索动效、分类…" aria-label="搜索动效"></div>
-<div class="toolbar"><button @click="importPack">导入素材包</button><span>{{category}} · {{filtered.length}} 款</span><PreviewControls v-model:orientation="orientation" v-model:background="background" /><input v-model="zoom" type="range" min="190" max="360" aria-label="卡片缩放"></div>
+<div class="toolbar"><button @click="importPack">导入素材包</button><span>{{category}} · {{filtered.length}} 款</span><label class="fav-toggle"><input type="checkbox" v-model="favoriteOnly">只看收藏</label><PreviewControls v-model:orientation="orientation" v-model:background="background" /><input v-model="zoom" type="range" min="190" max="360" aria-label="卡片缩放"></div>
 <div class="grid" :style="{'--size':zoom+'px'}"><button class="card" v-for="item in filtered" :key="item.id" @mouseenter="hovering=item.id" @mouseleave="hovering=''" @click="select(item)" @dblclick="openDetail(item)">
-<div class="frame card-preview" :class="orientation"><iframe v-if="hovering===item.id" sandbox="allow-scripts" tabindex="-1" :title="item.name" :src="preview(item,true)"></iframe><img v-else-if="checks.MCP && item.previews?.[orientation]?.cover" :src="coverURL(item)" alt="" loading="lazy"><span v-else>悬停预览</span></div><section><b>{{item.name}}</b><span>{{item.category}} · {{item.duration}} s</span></section></button></div>
+<div class="frame card-preview" :class="orientation"><iframe v-if="hovering===item.id" sandbox="allow-scripts" tabindex="-1" :title="item.name" :src="preview(item,true)"></iframe><img v-else-if="checks.MCP && item.previews?.[orientation]?.cover" :src="coverURL(item)" alt="" loading="lazy"><span v-else>悬停预览</span></div><section><b>{{item.name}}</b><span>{{item.category}} · {{item.duration}} s</span><span class="star" :class="{on:item.favorite}" role="button" tabindex="0" :aria-label="item.favorite?'取消收藏':'收藏'" @click.stop="toggleFav(item)" @keydown.enter.prevent="toggleFav(item)">★</span></section></button></div>
 <p v-if="!filtered.length">没有匹配的动效</p></template>
 <template v-else-if="page==='detail' && active">
   <div class="heading"><h1>{{active.name}}</h1><button @click="page='library'">返回素材库</button></div>
-  <div class="toolbar"><span>{{ active.category }} · {{ active.duration }} s</span><PreviewControls v-model:orientation="orientation" v-model:background="background" /><span class="spacer"></span><button @click="control('pause')">暂停</button><button @click="control('play')">播放</button><button @click="control('replay')">重播</button></div>
+  <div class="toolbar"><span>{{ active.category }} · {{ active.duration }} s</span><span class="star" :class="{on:active.favorite}" role="button" tabindex="0" :aria-label="active.favorite?'取消收藏':'收藏'" @click="toggleFav(active)" @keydown.enter.prevent="toggleFav(active)">★</span><PreviewControls v-model:orientation="orientation" v-model:background="background" /><span class="spacer"></span><button @click="control('pause')">暂停</button><button @click="control('play')">播放</button><button @click="control('replay')">重播</button></div>
   <div class="frame detail-preview" :class="orientation"><iframe ref="detailFrame" sandbox="allow-scripts" :title="active.name" :src="preview(active,true,true)"></iframe></div>
   <p>{{active.description}}</p>
 </template>
@@ -173,4 +180,9 @@ onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEv
 .install-row code { flex: 1 1 auto; }
 .detail-preview.portrait { width: min(100%, calc(72vh * 9 / 16)); }
 .comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.comparison figure{margin:0}.comparison figcaption{margin-bottom:6px;color:#aab7c0}
+.star { color: #56626b; cursor: pointer; user-select: none; font-size: 14px; line-height: 1; }
+.star.on { color: #ffd54a; }
+.star:hover { color: #ffd54a; }
+.card section span:not(.star) { margin-left: auto; }
+.fav-toggle { display: inline-flex; align-items: center; gap: 4px; color: #aab7c0; font-size: 12px; }
 </style>

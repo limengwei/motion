@@ -3,29 +3,112 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import { Create as $Create } from "@wailsio/runtime";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as motionpack$0 from "./studio/models.js";
 
-export interface Batch {
+export class Batch {
     "id": string;
-    "tasks": Task[] | null;
-    "counts": { [_ in string]?: number } | null;
+    "tasks": Task[];
+    "counts": { [_ in string]?: number };
+
+    /** Creates a new Batch instance. */
+    constructor($$source: Partial<Batch> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("tasks" in $$source)) {
+            this["tasks"] = [];
+        }
+        if (!("counts" in $$source)) {
+            this["counts"] = {};
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Batch instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Batch {
+        const $$createField1_0 = $$createType1;
+        const $$createField2_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tasks" in $$parsedSource) {
+            $$parsedSource["tasks"] = $$createField1_0($$parsedSource["tasks"]);
+        }
+        if ("counts" in $$parsedSource) {
+            $$parsedSource["counts"] = $$createField2_0($$parsedSource["counts"]);
+        }
+        return new Batch($$parsedSource as Partial<Batch>);
+    }
 }
 
-export interface BatchInput {
+export class BatchInput {
     "defaults"?: RenderDefaults;
-    "tasks": RenderOptions[] | null;
+    "tasks": RenderOptions[];
+
+    /** Creates a new BatchInput instance. */
+    constructor($$source: Partial<BatchInput> = {}) {
+        if (!("tasks" in $$source)) {
+            this["tasks"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new BatchInput instance from a string or object.
+     */
+    static createFrom($$source: any = {}): BatchInput {
+        const $$createField0_0 = $$createType3;
+        const $$createField1_0 = $$createType5;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("defaults" in $$parsedSource) {
+            $$parsedSource["defaults"] = $$createField0_0($$parsedSource["defaults"]);
+        }
+        if ("tasks" in $$parsedSource) {
+            $$parsedSource["tasks"] = $$createField1_0($$parsedSource["tasks"]);
+        }
+        return new BatchInput($$parsedSource as Partial<BatchInput>);
+    }
 }
 
 /**
  * 转场以总时长的比例声明完全遮挡区间与推荐切点，实际帧数按任务时长和帧率换算。
  */
-export interface CutSpec {
+export class CutSpec {
     "at": number;
     "from": number;
     "to": number;
+
+    /** Creates a new CutSpec instance. */
+    constructor($$source: Partial<CutSpec> = {}) {
+        if (!("at" in $$source)) {
+            this["at"] = 0;
+        }
+        if (!("from" in $$source)) {
+            this["from"] = 0;
+        }
+        if (!("to" in $$source)) {
+            this["to"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CutSpec instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CutSpec {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CutSpec($$parsedSource as Partial<CutSpec>);
+    }
 }
 
-export interface HistoryEntry {
+export class HistoryEntry {
     "id": string;
     "state": string;
     "output": string;
@@ -35,36 +118,177 @@ export interface HistoryEntry {
     "templateId": string;
     "origin": string;
     "createdAt": string;
+
+    /** Creates a new HistoryEntry instance. */
+    constructor($$source: Partial<HistoryEntry> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("state" in $$source)) {
+            this["state"] = "";
+        }
+        if (!("output" in $$source)) {
+            this["output"] = "";
+        }
+        if (!("detail" in $$source)) {
+            this["detail"] = "";
+        }
+        if (!("cursor" in $$source)) {
+            this["cursor"] = 0;
+        }
+        if (!("templateId" in $$source)) {
+            this["templateId"] = "";
+        }
+        if (!("origin" in $$source)) {
+            this["origin"] = "";
+        }
+        if (!("createdAt" in $$source)) {
+            this["createdAt"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new HistoryEntry instance from a string or object.
+     */
+    static createFrom($$source: any = {}): HistoryEntry {
+        const $$createField4_0 = $$createType7;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("cut" in $$parsedSource) {
+            $$parsedSource["cut"] = $$createField4_0($$parsedSource["cut"]);
+        }
+        return new HistoryEntry($$parsedSource as Partial<HistoryEntry>);
+    }
 }
 
-export interface HistoryPage {
-    "entries": HistoryEntry[] | null;
+export class HistoryPage {
+    "entries": HistoryEntry[];
     "hasMore": boolean;
+
+    /** Creates a new HistoryPage instance. */
+    constructor($$source: Partial<HistoryPage> = {}) {
+        if (!("entries" in $$source)) {
+            this["entries"] = [];
+        }
+        if (!("hasMore" in $$source)) {
+            this["hasMore"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new HistoryPage instance from a string or object.
+     */
+    static createFrom($$source: any = {}): HistoryPage {
+        const $$createField0_0 = $$createType9;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("entries" in $$parsedSource) {
+            $$parsedSource["entries"] = $$createField0_0($$parsedSource["entries"]);
+        }
+        return new HistoryPage($$parsedSource as Partial<HistoryPage>);
+    }
 }
 
-export interface PackReceipt {
+export class PackReceipt {
     "id": string;
     "revision": string;
     "status": string;
+
+    /** Creates a new PackReceipt instance. */
+    constructor($$source: Partial<PackReceipt> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("revision" in $$source)) {
+            this["revision"] = "";
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PackReceipt instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PackReceipt {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PackReceipt($$parsedSource as Partial<PackReceipt>);
+    }
 }
 
-export interface PackReview {
+export class PackReview {
     "id": string;
     "name": string;
     "active": string;
     "pending": string;
     "directory": string;
+
+    /** Creates a new PackReview instance. */
+    constructor($$source: Partial<PackReview> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("active" in $$source)) {
+            this["active"] = "";
+        }
+        if (!("pending" in $$source)) {
+            this["pending"] = "";
+        }
+        if (!("directory" in $$source)) {
+            this["directory"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PackReview instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PackReview {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PackReview($$parsedSource as Partial<PackReview>);
+    }
 }
 
-export interface QueueOverview {
+export class QueueOverview {
     "concurrency": number;
     "occupied": number;
     "queued": number;
+
+    /** Creates a new QueueOverview instance. */
+    constructor($$source: Partial<QueueOverview> = {}) {
+        if (!("concurrency" in $$source)) {
+            this["concurrency"] = 0;
+        }
+        if (!("occupied" in $$source)) {
+            this["occupied"] = 0;
+        }
+        if (!("queued" in $$source)) {
+            this["queued"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new QueueOverview instance from a string or object.
+     */
+    static createFrom($$source: any = {}): QueueOverview {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new QueueOverview($$parsedSource as Partial<QueueOverview>);
+    }
 }
 
-export interface RenderDefaults {
+export class RenderDefaults {
     "preset"?: string | null;
-    "params"?: { [_ in string]?: any } | null;
+    "params"?: { [_ in string]?: any };
     "outputDir"?: string;
     "orientation"?: string;
     "resolution"?: string;
@@ -78,12 +302,34 @@ export interface RenderDefaults {
     "value"?: number | null;
     "subtitle"?: string | null;
     "image"?: string | null;
+
+    /** Creates a new RenderDefaults instance. */
+    constructor($$source: Partial<RenderDefaults> = {}) {
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RenderDefaults instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RenderDefaults {
+        const $$createField1_0 = $$createType10;
+        const $$createField9_0 = $$createType12;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("params" in $$parsedSource) {
+            $$parsedSource["params"] = $$createField1_0($$parsedSource["params"]);
+        }
+        if ("segments" in $$parsedSource) {
+            $$parsedSource["segments"] = $$createField9_0($$parsedSource["segments"]);
+        }
+        return new RenderDefaults($$parsedSource as Partial<RenderDefaults>);
+    }
 }
 
-export interface RenderOptions {
+export class RenderOptions {
     "id": string;
     "preset"?: string | null;
-    "params"?: { [_ in string]?: any } | null;
+    "params"?: { [_ in string]?: any };
     "outputDir"?: string;
     "orientation"?: string;
     "resolution"?: string;
@@ -97,40 +343,143 @@ export interface RenderOptions {
     "value"?: number | null;
     "subtitle"?: string | null;
     "image"?: string | null;
+
+    /** Creates a new RenderOptions instance. */
+    constructor($$source: Partial<RenderOptions> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RenderOptions instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RenderOptions {
+        const $$createField2_0 = $$createType10;
+        const $$createField10_0 = $$createType12;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("params" in $$parsedSource) {
+            $$parsedSource["params"] = $$createField2_0($$parsedSource["params"]);
+        }
+        if ("segments" in $$parsedSource) {
+            $$parsedSource["segments"] = $$createField10_0($$parsedSource["segments"]);
+        }
+        return new RenderOptions($$parsedSource as Partial<RenderOptions>);
+    }
 }
 
-export interface StillPaths {
+export class StillPaths {
     "cover"?: string;
     "sheet"?: string;
+
+    /** Creates a new StillPaths instance. */
+    constructor($$source: Partial<StillPaths> = {}) {
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StillPaths instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StillPaths {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new StillPaths($$parsedSource as Partial<StillPaths>);
+    }
 }
 
-export interface Task {
+export class Task {
     "id": string;
     "state": string;
     "output": string;
     "detail": string;
     "cut"?: TaskCut | null;
+
+    /** Creates a new Task instance. */
+    constructor($$source: Partial<Task> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("state" in $$source)) {
+            this["state"] = "";
+        }
+        if (!("output" in $$source)) {
+            this["output"] = "";
+        }
+        if (!("detail" in $$source)) {
+            this["detail"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Task instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Task {
+        const $$createField4_0 = $$createType7;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("cut" in $$parsedSource) {
+            $$parsedSource["cut"] = $$createField4_0($$parsedSource["cut"]);
+        }
+        return new Task($$parsedSource as Partial<Task>);
+    }
 }
 
 /**
  * TaskCut 按任务时长与帧率换算转场的推荐切点和连续完全遮挡的帧区间（含首尾帧，第 0 帧起算）。
  */
-export interface TaskCut {
+export class TaskCut {
     "atFrame": number;
     "atSecond": number;
     "fromFrame": number;
     "toFrame": number;
     "covered": boolean;
+
+    /** Creates a new TaskCut instance. */
+    constructor($$source: Partial<TaskCut> = {}) {
+        if (!("atFrame" in $$source)) {
+            this["atFrame"] = 0;
+        }
+        if (!("atSecond" in $$source)) {
+            this["atSecond"] = 0;
+        }
+        if (!("fromFrame" in $$source)) {
+            this["fromFrame"] = 0;
+        }
+        if (!("toFrame" in $$source)) {
+            this["toFrame"] = 0;
+        }
+        if (!("covered" in $$source)) {
+            this["covered"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TaskCut instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TaskCut {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new TaskCut($$parsedSource as Partial<TaskCut>);
+    }
 }
 
-export interface Template {
-    "previews"?: { [_ in string]?: StillPaths } | null;
+export class Template {
+    "previews"?: { [_ in string]?: StillPaths };
     "transparent": boolean;
     "loop": boolean;
     "revision"?: string;
-    "tags"?: string[] | null;
+    "tags"?: string[];
     "catalogId"?: string;
     "cut"?: CutSpec | null;
+
+    /**
+     * Favorite 标记用户收藏；按模板 ID 稳定标识，不随包版本变化。
+     */
+    "favorite": boolean;
 
     /**
      * Phases 是时间相位（入场、停留、退场占原生时长的比例），供 hold 策略与分段调整使用。
@@ -151,24 +500,150 @@ export interface Template {
     "subtitle"?: string;
     "value"?: number;
     "image"?: string;
+
+    /** Creates a new Template instance. */
+    constructor($$source: Partial<Template> = {}) {
+        if (!("transparent" in $$source)) {
+            this["transparent"] = false;
+        }
+        if (!("loop" in $$source)) {
+            this["loop"] = false;
+        }
+        if (!("favorite" in $$source)) {
+            this["favorite"] = false;
+        }
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("category" in $$source)) {
+            this["category"] = "";
+        }
+        if (!("description" in $$source)) {
+            this["description"] = "";
+        }
+        if (!("duration" in $$source)) {
+            this["duration"] = 0;
+        }
+        if (!("color" in $$source)) {
+            this["color"] = "";
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Template instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Template {
+        const $$createField0_0 = $$createType14;
+        const $$createField4_0 = $$createType15;
+        const $$createField6_0 = $$createType17;
+        const $$createField9_0 = $$createType19;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("previews" in $$parsedSource) {
+            $$parsedSource["previews"] = $$createField0_0($$parsedSource["previews"]);
+        }
+        if ("tags" in $$parsedSource) {
+            $$parsedSource["tags"] = $$createField4_0($$parsedSource["tags"]);
+        }
+        if ("cut" in $$parsedSource) {
+            $$parsedSource["cut"] = $$createField6_0($$parsedSource["cut"]);
+        }
+        if ("durationPolicy" in $$parsedSource) {
+            $$parsedSource["durationPolicy"] = $$createField9_0($$parsedSource["durationPolicy"]);
+        }
+        return new Template($$parsedSource as Partial<Template>);
+    }
 }
 
 /**
  * TimingSegments 显式指定入场、停留和退场时长，三段之和须等于总时长。
  */
-export interface TimingSegments {
+export class TimingSegments {
     "enter": number;
     "hold": number;
     "exit": number;
+
+    /** Creates a new TimingSegments instance. */
+    constructor($$source: Partial<TimingSegments> = {}) {
+        if (!("enter" in $$source)) {
+            this["enter"] = 0;
+        }
+        if (!("hold" in $$source)) {
+            this["hold"] = 0;
+        }
+        if (!("exit" in $$source)) {
+            this["exit"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TimingSegments instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TimingSegments {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new TimingSegments($$parsedSource as Partial<TimingSegments>);
+    }
 }
 
-export interface VideoPreviewInput {
+export class VideoPreviewInput {
     "id": string;
     "orientation"?: string;
     "preset"?: string;
-    "params"?: { [_ in string]?: any } | null;
+    "params"?: { [_ in string]?: any };
     "text"?: string | null;
     "subtitle"?: string | null;
     "color"?: string;
     "value"?: number | null;
+
+    /** Creates a new VideoPreviewInput instance. */
+    constructor($$source: Partial<VideoPreviewInput> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new VideoPreviewInput instance from a string or object.
+     */
+    static createFrom($$source: any = {}): VideoPreviewInput {
+        const $$createField3_0 = $$createType10;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("params" in $$parsedSource) {
+            $$parsedSource["params"] = $$createField3_0($$parsedSource["params"]);
+        }
+        return new VideoPreviewInput($$parsedSource as Partial<VideoPreviewInput>);
+    }
 }
+
+// Private type creation functions
+const $$createType0 = Task.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = $Create.Map($Create.Any, $Create.Any);
+const $$createType3 = RenderDefaults.createFrom;
+const $$createType4 = RenderOptions.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = TaskCut.createFrom;
+const $$createType7 = $Create.Nullable($$createType6);
+const $$createType8 = HistoryEntry.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = $Create.Map($Create.Any, $Create.Any);
+const $$createType11 = TimingSegments.createFrom;
+const $$createType12 = $Create.Nullable($$createType11);
+const $$createType13 = StillPaths.createFrom;
+const $$createType14 = $Create.Map($Create.Any, $$createType13);
+const $$createType15 = $Create.Array($Create.Any);
+const $$createType16 = CutSpec.createFrom;
+const $$createType17 = $Create.Nullable($$createType16);
+const $$createType18 = motionpack$0.DurationPolicySpec.createFrom;
+const $$createType19 = $Create.Nullable($$createType18);

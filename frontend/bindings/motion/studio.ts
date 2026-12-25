@@ -3,30 +3,38 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
 export function BatchStatus(id: string): $CancellablePromise<$models.Batch> {
-    return $Call.ByID(1470677176, id);
+    return $Call.ByID(1470677176, id).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 export function CancelBatch(id: string): $CancellablePromise<$models.Batch> {
-    return $Call.ByID(603620592, id);
+    return $Call.ByID(603620592, id).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 export function CancelTask(id: string): $CancellablePromise<$models.Task> {
-    return $Call.ByID(3641872189, id);
+    return $Call.ByID(3641872189, id).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 export function DeleteHistory(id: string, recycleOutput: boolean): $CancellablePromise<void> {
     return $Call.ByID(1643293551, id, recycleOutput);
 }
 
-export function Environment(): $CancellablePromise<{ [_ in string]?: string } | null> {
-    return $Call.ByID(1955739767);
+export function Environment(): $CancellablePromise<{ [_ in string]?: string }> {
+    return $Call.ByID(1955739767).then(($result: any) => {
+        return $$createType2($result);
+    });
 }
 
 export function ExportSource(o: $models.RenderOptions): $CancellablePromise<string> {
@@ -34,43 +42,59 @@ export function ExportSource(o: $models.RenderOptions): $CancellablePromise<stri
 }
 
 export function History(before: number): $CancellablePromise<$models.HistoryPage> {
-    return $Call.ByID(3828492570, before);
+    return $Call.ByID(3828492570, before).then(($result: any) => {
+        return $$createType3($result);
+    });
 }
 
-export function Manifest(id: string): $CancellablePromise<{ [_ in string]?: any } | null> {
-    return $Call.ByID(1720408283, id);
+export function Manifest(id: string): $CancellablePromise<{ [_ in string]?: any }> {
+    return $Call.ByID(1720408283, id).then(($result: any) => {
+        return $$createType4($result);
+    });
 }
 
 export function OpenOutputFolder(id: string): $CancellablePromise<void> {
     return $Call.ByID(4291981655, id);
 }
 
-export function PendingUpdates(): $CancellablePromise<$models.PackReview[] | null> {
-    return $Call.ByID(2662585213);
+export function PendingUpdates(): $CancellablePromise<$models.PackReview[]> {
+    return $Call.ByID(2662585213).then(($result: any) => {
+        return $$createType6($result);
+    });
 }
 
-export function Presets(id: string): $CancellablePromise<{ [_ in string]?: { [_ in string]?: any } | null } | null> {
-    return $Call.ByID(316202646, id);
+export function Presets(id: string): $CancellablePromise<{ [_ in string]?: { [_ in string]?: any } }> {
+    return $Call.ByID(316202646, id).then(($result: any) => {
+        return $$createType7($result);
+    });
 }
 
 export function RegisterPack(directory: string): $CancellablePromise<$models.PackReceipt> {
-    return $Call.ByID(1407557550, directory);
+    return $Call.ByID(1407557550, directory).then(($result: any) => {
+        return $$createType8($result);
+    });
 }
 
 export function RenderQueue(): $CancellablePromise<$models.QueueOverview> {
-    return $Call.ByID(3268731241);
+    return $Call.ByID(3268731241).then(($result: any) => {
+        return $$createType9($result);
+    });
 }
 
 export function RetryTask(id: string): $CancellablePromise<$models.Task> {
-    return $Call.ByID(2943230845, id);
+    return $Call.ByID(2943230845, id).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 export function ReviewUpdate(id: string, revision: string, approve: boolean): $CancellablePromise<void> {
     return $Call.ByID(3446684715, id, revision, approve);
 }
 
-export function Search(query: string): $CancellablePromise<$models.Template[] | null> {
-    return $Call.ByID(1978722658, query);
+export function Search(query: string): $CancellablePromise<$models.Template[]> {
+    return $Call.ByID(1978722658, query).then(($result: any) => {
+        return $$createType11($result);
+    });
 }
 
 export function SetRenderConcurrency(limit: number): $CancellablePromise<void> {
@@ -78,20 +102,49 @@ export function SetRenderConcurrency(limit: number): $CancellablePromise<void> {
 }
 
 export function Status(id: string): $CancellablePromise<$models.Task> {
-    return $Call.ByID(1836795572, id);
+    return $Call.ByID(1836795572, id).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 export function Submit(o: $models.RenderOptions): $CancellablePromise<$models.Task> {
-    return $Call.ByID(3064855026, o);
+    return $Call.ByID(3064855026, o).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 export function SubmitBatch(input: $models.BatchInput): $CancellablePromise<$models.Batch> {
-    return $Call.ByID(2871847230, input);
+    return $Call.ByID(2871847230, input).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 /**
  * Same input returns the cached file; an in-flight task is shared instead of re-rendered.
  */
 export function SubmitVideoPreview(p: $models.VideoPreviewInput): $CancellablePromise<$models.Task> {
-    return $Call.ByID(884703443, p);
+    return $Call.ByID(884703443, p).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
+
+/**
+ * ToggleFavorite 收藏或取消收藏模板；模板不存在时返回错误。
+ */
+export function ToggleFavorite(id: string): $CancellablePromise<void> {
+    return $Call.ByID(3877953278, id);
+}
+
+// Private type creation functions
+const $$createType0 = $models.Batch.createFrom;
+const $$createType1 = $models.Task.createFrom;
+const $$createType2 = $Create.Map($Create.Any, $Create.Any);
+const $$createType3 = $models.HistoryPage.createFrom;
+const $$createType4 = $Create.Map($Create.Any, $Create.Any);
+const $$createType5 = $models.PackReview.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = $Create.Map($Create.Any, $$createType4);
+const $$createType8 = $models.PackReceipt.createFrom;
+const $$createType9 = $models.QueueOverview.createFrom;
+const $$createType10 = $models.Template.createFrom;
+const $$createType11 = $Create.Array($$createType10);

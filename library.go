@@ -37,6 +37,8 @@ type Template struct {
 	Tags        []string              `json:"tags,omitempty"`
 	CatalogID   string                `json:"catalogId,omitempty"`
 	Cut         *CutSpec              `json:"cut,omitempty"`
+	// Favorite 标记用户收藏；按模板 ID 稳定标识，不随包版本变化。
+	Favorite    bool                  `json:"favorite"`
 	// Phases 是时间相位（入场、停留、退场占原生时长的比例），供 hold 策略与分段调整使用。
 	Phases      *[3]float64           `json:"phases,omitempty"`
 	// DurationPolicy 声明素材包支持的时长策略与范围；内置模板缺省支持全部策略，不填。
@@ -151,6 +153,9 @@ func openStudio(ctx context.Context, root string) (*Studio, error) {
 		);
 		CREATE TABLE IF NOT EXISTS workspaces (
 			id TEXT PRIMARY KEY, directory TEXT NOT NULL UNIQUE, options TEXT NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS favorites (
+			template_id TEXT PRIMARY KEY, added_at TEXT NOT NULL
 		)`)
 	}
 	if err != nil {
@@ -171,6 +176,7 @@ func openStudio(ctx context.Context, root string) (*Studio, error) {
 func (s *Studio) Search(query string) []Template {
 	out := []Template{}
 	q := strings.ToLower(strings.TrimSpace(query))
+	favorites := s.favoriteIDs()
 	s.packMu.RLock()
 	all := append([]Template{}, s.items...)
 	for _, p := range s.packs {
@@ -180,12 +186,58 @@ func (s *Studio) Search(query string) []Template {
 	imported := all[len(s.items):]
 	sort.Slice(imported, func(i, j int) bool { return imported[i].ID < imported[j].ID })
 	for _, item := range all {
+		item.Favorite = favorites[item.ID]
 		if strings.Contains(strings.ToLower(item.Name+" "+item.ID+" "+item.Category+" "+item.Description+" "+item.CatalogID+" "+strings.Join(item.Tags, " ")), q) {
 			item.Previews = s.defaultStills(item)
 			out = append(out, item)
 		}
 	}
 	return out
+}
+
+// favoriteIDs 读取收藏集合；收藏按模板 ID 稳定标识，包版本切换不影响。
+func (s *Studio) favoriteIDs() map[string]bool {
+	rows, err := s.db.Query("SELECT template_id FROM favorites")
+	if err != nil {
+		return map[string]bool{}
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			out[id] = true
+		}
+	}
+	return out
+}
+
+// ToggleFavorite 收藏或取消收藏模板；模板不存在时返回错误。
+func (s *Studio) ToggleFavorite(id string) error {
+	s.packMu.RLock()
+	known := false
+	for _, item := range s.items {
+		if item.ID == id {
+			known = true
+			break
+		}
+	}
+	if !known {
+		_, known = s.packs[id]
+	}
+	s.packMu.RUnlock()
+	if !known {
+		return errors.New("未知动效")
+	}
+	res, err := s.db.Exec("DELETE FROM favorites WHERE template_id=?", id)
+	if err != nil {
+		return err
+	}
+	if deleted, _ := res.RowsAffected(); deleted > 0 {
+		return nil
+	}
+	_, err = s.db.Exec("INSERT INTO favorites(template_id, added_at) VALUES(?, datetime('now'))", id)
+	return err
 }
 
 var hexColor = regexp.MustCompile("^#[a-fA-F0-9]{6}$")
@@ -654,6 +706,7 @@ type SearchResult struct {
 	Loop        bool    `json:"loop"`
 	CoverPath   string  `json:"coverPath,omitempty"`
 	SheetPath   string  `json:"sheetPath,omitempty"`
+	Favorite    bool    `json:"favorite"`
 	// DurationPolicy 声明 v1 素材包支持的时长策略；为空表示该素材不支持策略请求。
 	DurationPolicy *pack.DurationPolicySpec `json:"durationPolicy,omitempty"`
 }
@@ -661,7 +714,7 @@ type SearchResult struct {
 func (s *Studio) searchMCP(in SearchInput) []SearchResult {
 	results := []SearchResult{}
 	for _, t := range s.Search(in.Query) {
-		if in.Category != "" && t.Category != in.Category || in.Transparent != nil && *in.Transparent != t.Transparent {
+		if in.Category != "" && t.Category != in.Category || in.Transparent != nil && *in.Transparent != t.Transparent || in.Favorite != nil && *in.Favorite != t.Favorite {
 			continue
 		}
 		if in.Tag != "" {
@@ -677,7 +730,7 @@ func (s *Studio) searchMCP(in SearchInput) []SearchResult {
 			}
 		}
 		p := t.Previews[in.Orientation]
-		results = append(results, SearchResult{ID: t.ID, Name: t.Name, Category: t.Category, CatalogID: t.CatalogID, Description: t.Description, Duration: t.Duration, Transparent: t.Transparent, Loop: t.Loop, CoverPath: p.Cover, SheetPath: p.Sheet, DurationPolicy: t.DurationPolicy})
+		results = append(results, SearchResult{ID: t.ID, Name: t.Name, Category: t.Category, CatalogID: t.CatalogID, Description: t.Description, Duration: t.Duration, Transparent: t.Transparent, Loop: t.Loop, CoverPath: p.Cover, SheetPath: p.Sheet, Favorite: t.Favorite, DurationPolicy: t.DurationPolicy})
 	}
 	return results
 }

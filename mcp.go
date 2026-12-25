@@ -18,6 +18,7 @@ type SearchInput struct {
 	Category    string `json:"category,omitempty"`
 	Tag         string `json:"tag,omitempty"`
 	Transparent *bool  `json:"transparent,omitempty"`
+	Favorite    *bool  `json:"favorite,omitempty"`
 }
 type TaskInput struct {
 	ID string `json:"id"`
@@ -44,7 +45,7 @@ func (s *Studio) serve(ctx context.Context) error {
 	registerTool(server, "propose_motion_update", "提交已有素材的更新，等待桌面审批", func(p PackInput) (PackReceipt, error) { return s.importPack(p.Directory, true) })
 	registerTool(server, "get_motion_manifest", "读取已入库 v1 素材的元数据及参数定义", func(p TaskInput) (map[string]any, error) { return s.Manifest(p.ID) })
 	registerTool(server, "get_motion_presets", "按名称列出模板的内置风格预设和覆盖值", func(p TaskInput) (map[string]map[string]any, error) { return s.Presets(p.ID) })
-	registerTool(server, "search_motion", "搜索可用的本地动效及指定画幅已就绪的封面与拼图路径", func(p SearchInput) (map[string][]SearchResult, error) {
+	registerTool(server, "search_motion", "搜索可用的本地动效及指定画幅已就绪的封面与拼图路径；favorite=true 只返回用户收藏项", func(p SearchInput) (map[string][]SearchResult, error) {
 		if p.Orientation == "" {
 			p.Orientation = "landscape"
 		}
