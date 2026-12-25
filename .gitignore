@@ -6,7 +6,10 @@ frontend/node_modules
 /.agents
 
 .verify/
-studio/covers/
-!studio/covers/
 frontend/public/motion/
 studio/local-fonts/
+/studio/packs/
+/studio/catalog.json
+/studio/CATALOG.md
+/studio/.acl-recovery/
+/studio/.canary-*.txt
