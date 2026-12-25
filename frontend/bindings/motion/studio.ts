@@ -3,7 +3,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -17,31 +17,23 @@ export function AutostartEnabled(): $CancellablePromise<boolean> {
 }
 
 export function BatchStatus(id: string): $CancellablePromise<$models.Batch> {
-    return $Call.ByID(1470677176, id).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(1470677176, id);
 }
 
 export function CancelBatch(id: string): $CancellablePromise<$models.Batch> {
-    return $Call.ByID(603620592, id).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(603620592, id);
 }
 
 export function CancelTask(id: string): $CancellablePromise<$models.Task> {
-    return $Call.ByID(3641872189, id).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(3641872189, id);
 }
 
 export function DeleteHistory(id: string, recycleOutput: boolean): $CancellablePromise<void> {
     return $Call.ByID(1643293551, id, recycleOutput);
 }
 
-export function Environment(): $CancellablePromise<{ [_ in string]?: string }> {
-    return $Call.ByID(1955739767).then(($result: any) => {
-        return $$createType2($result);
-    });
+export function Environment(): $CancellablePromise<{ [_ in string]?: string } | null> {
+    return $Call.ByID(1955739767);
 }
 
 export function ExportSource(o: $models.RenderOptions): $CancellablePromise<string> {
@@ -56,68 +48,50 @@ export function GetScanRoot(): $CancellablePromise<string> {
 }
 
 export function History(before: number): $CancellablePromise<$models.HistoryPage> {
-    return $Call.ByID(3828492570, before).then(($result: any) => {
-        return $$createType3($result);
-    });
+    return $Call.ByID(3828492570, before);
 }
 
-export function Manifest(id: string): $CancellablePromise<{ [_ in string]?: any }> {
-    return $Call.ByID(1720408283, id).then(($result: any) => {
-        return $$createType4($result);
-    });
+export function Manifest(id: string): $CancellablePromise<{ [_ in string]?: any } | null> {
+    return $Call.ByID(1720408283, id);
 }
 
 export function OpenOutputFolder(id: string): $CancellablePromise<void> {
     return $Call.ByID(4291981655, id);
 }
 
-export function PendingUpdates(): $CancellablePromise<$models.PackReview[]> {
-    return $Call.ByID(2662585213).then(($result: any) => {
-        return $$createType6($result);
-    });
+export function PendingUpdates(): $CancellablePromise<$models.PackReview[] | null> {
+    return $Call.ByID(2662585213);
 }
 
-export function Presets(id: string): $CancellablePromise<{ [_ in string]?: { [_ in string]?: any } }> {
-    return $Call.ByID(316202646, id).then(($result: any) => {
-        return $$createType7($result);
-    });
+export function Presets(id: string): $CancellablePromise<{ [_ in string]?: { [_ in string]?: any } | null } | null> {
+    return $Call.ByID(316202646, id);
 }
 
 /**
  * ProbeRender 提交一段 1 秒内置样例试渲染，用于在设置页验证依赖与队列健康（origin=probe）。
  */
 export function ProbeRender(): $CancellablePromise<$models.Task> {
-    return $Call.ByID(1469702228).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(1469702228);
 }
 
 export function RegisterPack(directory: string): $CancellablePromise<$models.PackReceipt> {
-    return $Call.ByID(1407557550, directory).then(($result: any) => {
-        return $$createType8($result);
-    });
+    return $Call.ByID(1407557550, directory);
 }
 
 export function RenderQueue(): $CancellablePromise<$models.QueueOverview> {
-    return $Call.ByID(3268731241).then(($result: any) => {
-        return $$createType9($result);
-    });
+    return $Call.ByID(3268731241);
 }
 
 export function RetryTask(id: string): $CancellablePromise<$models.Task> {
-    return $Call.ByID(2943230845, id).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(2943230845, id);
 }
 
 export function ReviewUpdate(id: string, revision: string, approve: boolean): $CancellablePromise<void> {
     return $Call.ByID(3446684715, id, revision, approve);
 }
 
-export function Search(query: string): $CancellablePromise<$models.Template[]> {
-    return $Call.ByID(1978722658, query).then(($result: any) => {
-        return $$createType11($result);
-    });
+export function Search(query: string): $CancellablePromise<$models.Template[] | null> {
+    return $Call.ByID(1978722658, query);
 }
 
 /**
@@ -135,36 +109,26 @@ export function SetRenderConcurrency(limit: number): $CancellablePromise<void> {
  * SetScanRoot 设置素材扫描根目录并立即扫描；空目录清除全部索引素材。
  */
 export function SetScanRoot(dir: string): $CancellablePromise<$models.ScanReport> {
-    return $Call.ByID(2834666339, dir).then(($result: any) => {
-        return $$createType12($result);
-    });
+    return $Call.ByID(2834666339, dir);
 }
 
 export function Status(id: string): $CancellablePromise<$models.Task> {
-    return $Call.ByID(1836795572, id).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(1836795572, id);
 }
 
 export function Submit(o: $models.RenderOptions): $CancellablePromise<$models.Task> {
-    return $Call.ByID(3064855026, o).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(3064855026, o);
 }
 
 export function SubmitBatch(input: $models.BatchInput): $CancellablePromise<$models.Batch> {
-    return $Call.ByID(2871847230, input).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(2871847230, input);
 }
 
 /**
  * Same input returns the cached file; an in-flight task is shared instead of re-rendered.
  */
 export function SubmitVideoPreview(p: $models.VideoPreviewInput): $CancellablePromise<$models.Task> {
-    return $Call.ByID(884703443, p).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(884703443, p);
 }
 
 /**
@@ -178,21 +142,6 @@ export function ToggleFavorite(id: string): $CancellablePromise<void> {
  * UpdateTemplateMeta 编辑已注册 v1 素材包的名称、描述、分类和标签并写回 motion.json；
  * 元数据变更按新版本发布，原版本目录保持不变（桌面 service 方法）。
  */
-export function UpdateTemplateMeta(id: string, name: string, description: string, category: string, tags: string[]): $CancellablePromise<void> {
+export function UpdateTemplateMeta(id: string, name: string, description: string, category: string, tags: string[] | null): $CancellablePromise<void> {
     return $Call.ByID(4086605052, id, name, description, category, tags);
 }
-
-// Private type creation functions
-const $$createType0 = $models.Batch.createFrom;
-const $$createType1 = $models.Task.createFrom;
-const $$createType2 = $Create.Map($Create.Any, $Create.Any);
-const $$createType3 = $models.HistoryPage.createFrom;
-const $$createType4 = $Create.Map($Create.Any, $Create.Any);
-const $$createType5 = $models.PackReview.createFrom;
-const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = $Create.Map($Create.Any, $$createType4);
-const $$createType8 = $models.PackReceipt.createFrom;
-const $$createType9 = $models.QueueOverview.createFrom;
-const $$createType10 = $models.Template.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = $models.ScanReport.createFrom;

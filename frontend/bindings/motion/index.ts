@@ -6,7 +6,7 @@ export {
     Studio
 };
 
-export {
+export type {
     Batch,
     BatchInput,
     CutSpec,
