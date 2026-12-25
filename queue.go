@@ -113,6 +113,9 @@ func inherit(task RenderOptions, defaults RenderDefaults) RenderOptions {
 	if task.Subtitle == nil {
 		task.Subtitle = defaults.Subtitle
 	}
+	if task.Image == nil {
+		task.Image = defaults.Image
+	}
 	if task.OutputDir == "" {
 		task.OutputDir = defaults.OutputDir
 	}

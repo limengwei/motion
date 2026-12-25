@@ -61,6 +61,7 @@ export interface RenderDefaults {
     "color"?: string;
     "value"?: number | null;
     "subtitle"?: string | null;
+    "image"?: string | null;
 }
 
 export interface RenderOptions {
@@ -77,6 +78,7 @@ export interface RenderOptions {
     "color"?: string;
     "value"?: number | null;
     "subtitle"?: string | null;
+    "image"?: string | null;
 }
 
 export interface StillPaths {
@@ -123,4 +125,5 @@ export interface Template {
     "text": string;
     "subtitle"?: string;
     "value"?: number;
+    "image"?: string;
 }

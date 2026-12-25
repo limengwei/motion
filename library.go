@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"embed"
 	"encoding/json"
@@ -14,13 +16,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 
 	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
 	pack "motion/studio"
-	"sort"
 )
 
 //go:embed studio/frame.html studio/motion.js studio/templates.json studio/AUTHORING.md studio/motion.schema.json studio/examples/data.counter/motion.json
@@ -43,6 +45,7 @@ type Template struct {
 	Text        string                `json:"text"`
 	Subtitle    string                `json:"subtitle,omitempty"`
 	Value       float64               `json:"value,omitempty"`
+	Image       string                `json:"image,omitempty"`
 }
 
 // 转场以总时长的比例声明完全遮挡区间与推荐切点，实际帧数按任务时长和帧率换算。
@@ -73,6 +76,7 @@ type RenderDefaults struct {
 	Color       string         `json:"color,omitempty"`
 	Value       *float64       `json:"value,omitempty"`
 	Subtitle    *string        `json:"subtitle,omitempty"`
+	Image       *string        `json:"image,omitempty"`
 }
 type Task struct {
 	ID     string   `json:"id"`
@@ -199,8 +203,18 @@ func (s *Studio) resolve(o *RenderOptions) (Template, error) {
 			}
 		}
 		t = asTemplate(m, o.revision)
-		if _, err := m.Values(s.versionDir(o.ID, o.revision), o.presetName(), packValues(*o)); err != nil {
+		values, err := m.Values(s.versionDir(o.ID, o.revision), o.presetName(), packValues(*o))
+		if err != nil {
 			return t, err
+		}
+		for name, value := range values {
+			path, ok := value.(string)
+			if !ok || !filepath.IsAbs(path) || !isImagePath(path) {
+				continue
+			}
+			if info, statErr := os.Stat(path); statErr != nil || !info.Mode().IsRegular() {
+				return t, fmt.Errorf("参数 %s 的图片路径不可用：%s", name, path)
+			}
 		}
 	} else if o.presetName() != "" {
 		return t, errors.New("内置样例没有此风格预设")
@@ -237,8 +251,79 @@ func (s *Studio) resolve(o *RenderOptions) (Template, error) {
 	if o.Value != nil {
 		t.Value = *o.Value
 	}
+	if o.Image != nil {
+		if err := checkInputImage(*o.Image); err != nil {
+			return t, err
+		}
+		t.Image = *o.Image
+	}
 	t.Duration = o.Duration
 	return t, nil
+}
+
+var imageExtensions = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".webp": true}
+
+func isImagePath(path string) bool {
+	return imageExtensions[strings.ToLower(filepath.Ext(path))]
+}
+
+func checkInputImage(path string) error {
+	if !filepath.IsAbs(path) {
+		return errors.New("image 需要本机绝对路径")
+	}
+	if !isImagePath(path) {
+		return errors.New("图片需为 PNG、JPEG 或 WebP")
+	}
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return fmt.Errorf("图片文件不可用：%s", path)
+	}
+	return nil
+}
+
+// copyInputImage 把外部图片复制进渲染目录，返回可在 HTML 中引用的相对路径。
+func copyInputImage(dir, path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(path))
+	name := fmt.Sprintf("%x%s", sum[:8], strings.ToLower(filepath.Ext(path)))
+	if err := os.MkdirAll(filepath.Join(dir, "inputs"), 0700); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "inputs", name), data, 0600); err != nil {
+		return "", err
+	}
+	return "inputs/" + name, nil
+}
+
+// 打包渲染目录中的 __PARAMS__ 引用外部绝对路径时，把图片复制进来并改写为相对路径，保持快照自包含。
+func embedInputImages(dir string, values map[string]any) error {
+	var raw []byte
+	for _, value := range values {
+		path, ok := value.(string)
+		if !ok || !filepath.IsAbs(path) || !isImagePath(path) {
+			continue
+		}
+		if raw == nil {
+			data, err := os.ReadFile(filepath.Join(dir, "index.html"))
+			if err != nil {
+				return err
+			}
+			raw = data
+		}
+		name, err := copyInputImage(dir, path)
+		if err != nil {
+			return fmt.Errorf("复制输入图片 %s：%w", path, err)
+		}
+		old, _ := json.Marshal(path)
+		replacement, _ := json.Marshal(name)
+		raw = bytes.ReplaceAll(raw, old, replacement)
+	}
+	if raw != nil {
+		return os.WriteFile(filepath.Join(dir, "index.html"), raw, 0600)
+	}
+	return nil
 }
 func (s *Studio) ExportSource(o RenderOptions) (string, error) {
 	w, err := s.createWorkspace(o)
@@ -264,7 +349,15 @@ func (s *Studio) stageSource(o *RenderOptions) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return pack.Stage(src, m, o.Orientation, o.Resolution, o.presetName(), packValues(*o), o.Duration, parent, gsap)
+		dir, err := pack.Stage(src, m, o.Orientation, o.Resolution, o.presetName(), packValues(*o), o.Duration, parent, gsap)
+		if err != nil {
+			return "", err
+		}
+		if err := embedInputImages(dir, packValues(*o)); err != nil {
+			os.RemoveAll(dir)
+			return "", err
+		}
+		return dir, nil
 	}
 	dir := filepath.Join(s.root, "workspace", uuid.NewString())
 	if err = os.MkdirAll(dir, 0700); err != nil {
@@ -285,6 +378,13 @@ func (s *Studio) stageSource(o *RenderOptions) (string, error) {
 		height *= 2
 	}
 	raw, _ := source.ReadFile("studio/frame.html")
+	if t.Image != "" {
+		name, err := copyInputImage(dir, t.Image)
+		if err != nil {
+			return "", err
+		}
+		t.Image = name
+	}
 	params, err := json.Marshal(t)
 	if err != nil {
 		return "", err
