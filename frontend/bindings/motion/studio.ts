@@ -48,6 +48,13 @@ export function ExportSource(o: $models.RenderOptions): $CancellablePromise<stri
     return $Call.ByID(722087581, o);
 }
 
+/**
+ * GetScanRoot 返回当前素材扫描根目录（桌面 service 方法）。
+ */
+export function GetScanRoot(): $CancellablePromise<string> {
+    return $Call.ByID(2396544031);
+}
+
 export function History(before: number): $CancellablePromise<$models.HistoryPage> {
     return $Call.ByID(3828492570, before).then(($result: any) => {
         return $$createType3($result);
@@ -124,6 +131,15 @@ export function SetRenderConcurrency(limit: number): $CancellablePromise<void> {
     return $Call.ByID(976524337, limit);
 }
 
+/**
+ * SetScanRoot 设置素材扫描根目录并立即扫描；空目录清除全部索引素材。
+ */
+export function SetScanRoot(dir: string): $CancellablePromise<$models.ScanReport> {
+    return $Call.ByID(2834666339, dir).then(($result: any) => {
+        return $$createType12($result);
+    });
+}
+
 export function Status(id: string): $CancellablePromise<$models.Task> {
     return $Call.ByID(1836795572, id).then(($result: any) => {
         return $$createType1($result);
@@ -171,3 +187,4 @@ const $$createType8 = $models.PackReceipt.createFrom;
 const $$createType9 = $models.QueueOverview.createFrom;
 const $$createType10 = $models.Template.createFrom;
 const $$createType11 = $Create.Array($$createType10);
+const $$createType12 = $models.ScanReport.createFrom;

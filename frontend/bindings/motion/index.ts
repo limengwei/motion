@@ -17,6 +17,7 @@ export {
     QueueOverview,
     RenderDefaults,
     RenderOptions,
+    ScanReport,
     StillPaths,
     Task,
     TaskCut,

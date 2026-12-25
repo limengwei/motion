@@ -167,7 +167,15 @@ func openStudio(ctx context.Context, root string) (*Studio, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := s.loadAppSettings(ctx); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err := s.loadPacks(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if _, err := s.rescan(); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -258,15 +266,18 @@ func (s *Studio) resolve(o *RenderOptions) (Template, error) {
 		m := installed.manifest
 		if o.revision == "" {
 			o.revision = installed.state.Active
-		} else if o.revision != installed.state.Active {
-			var err error
-			m, err = pack.Load(s.versionDir(o.ID, o.revision))
-			if err != nil {
+		}
+		packDir, err := s.packDirFor(o.ID, o.revision)
+		if err != nil {
+			return t, err
+		}
+		if o.revision != installed.state.Active {
+			if m, err = pack.Load(packDir); err != nil {
 				return t, err
 			}
 		}
 		t = asTemplate(m, o.revision)
-		values, err := m.Values(s.versionDir(o.ID, o.revision), o.presetName(), packValues(*o))
+		values, err := m.Values(packDir, o.presetName(), packValues(*o))
 		if err != nil {
 			return t, err
 		}
@@ -490,7 +501,10 @@ func (s *Studio) stageSource(o *RenderOptions) (string, error) {
 		if err = os.MkdirAll(parent, 0700); err != nil {
 			return "", err
 		}
-		src := s.versionDir(o.ID, o.revision)
+		src, err := s.packDirFor(o.ID, o.revision)
+		if err != nil {
+			return "", err
+		}
 		m, err := pack.Load(src)
 		if err != nil {
 			return "", err

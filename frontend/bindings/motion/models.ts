@@ -370,6 +370,63 @@ export class RenderOptions {
     }
 }
 
+export class ScanReport {
+    "root": string;
+    "added": string[];
+    "updated": string[];
+    "removed": string[];
+    "skipped": string[];
+    "indexed": number;
+
+    /** Creates a new ScanReport instance. */
+    constructor($$source: Partial<ScanReport> = {}) {
+        if (!("root" in $$source)) {
+            this["root"] = "";
+        }
+        if (!("added" in $$source)) {
+            this["added"] = [];
+        }
+        if (!("updated" in $$source)) {
+            this["updated"] = [];
+        }
+        if (!("removed" in $$source)) {
+            this["removed"] = [];
+        }
+        if (!("skipped" in $$source)) {
+            this["skipped"] = [];
+        }
+        if (!("indexed" in $$source)) {
+            this["indexed"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ScanReport instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ScanReport {
+        const $$createField1_0 = $$createType13;
+        const $$createField2_0 = $$createType13;
+        const $$createField3_0 = $$createType13;
+        const $$createField4_0 = $$createType13;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("added" in $$parsedSource) {
+            $$parsedSource["added"] = $$createField1_0($$parsedSource["added"]);
+        }
+        if ("updated" in $$parsedSource) {
+            $$parsedSource["updated"] = $$createField2_0($$parsedSource["updated"]);
+        }
+        if ("removed" in $$parsedSource) {
+            $$parsedSource["removed"] = $$createField3_0($$parsedSource["removed"]);
+        }
+        if ("skipped" in $$parsedSource) {
+            $$parsedSource["skipped"] = $$createField4_0($$parsedSource["skipped"]);
+        }
+        return new ScanReport($$parsedSource as Partial<ScanReport>);
+    }
+}
+
 export class StillPaths {
     "cover"?: string;
     "sheet"?: string;
@@ -541,8 +598,8 @@ export class Template {
      * Creates a new Template instance from a string or object.
      */
     static createFrom($$source: any = {}): Template {
-        const $$createField0_0 = $$createType14;
-        const $$createField4_0 = $$createType15;
+        const $$createField0_0 = $$createType15;
+        const $$createField4_0 = $$createType13;
         const $$createField6_0 = $$createType17;
         const $$createField9_0 = $$createType19;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
@@ -640,9 +697,9 @@ const $$createType9 = $Create.Array($$createType8);
 const $$createType10 = $Create.Map($Create.Any, $Create.Any);
 const $$createType11 = TimingSegments.createFrom;
 const $$createType12 = $Create.Nullable($$createType11);
-const $$createType13 = StillPaths.createFrom;
-const $$createType14 = $Create.Map($Create.Any, $$createType13);
-const $$createType15 = $Create.Array($Create.Any);
+const $$createType13 = $Create.Array($Create.Any);
+const $$createType14 = StillPaths.createFrom;
+const $$createType15 = $Create.Map($Create.Any, $$createType14);
 const $$createType16 = CutSpec.createFrom;
 const $$createType17 = $Create.Nullable($$createType16);
 const $$createType18 = motionpack$0.DurationPolicySpec.createFrom;

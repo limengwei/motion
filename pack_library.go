@@ -30,6 +30,10 @@ type packState struct {
 type installedPack struct {
 	state    packState
 	manifest pack.Manifest
+	// source 标记来源：registered 复制入库；scanned 为根目录直接索引。
+	source string
+	// dir 是素材包源码目录：注册包为库内版本目录，扫描包为磁盘原目录。
+	dir string
 }
 type PackReview struct {
 	ID        string `json:"id"`
@@ -72,7 +76,7 @@ func (s *Studio) loadPacks() error {
 		if err != nil {
 			return fmt.Errorf("读取素材 %s: %w", id, err)
 		}
-		s.packs[id] = installedPack{st, m}
+		s.packs[id] = installedPack{st, m, packSourceRegistered, s.versionDir(id, st.Active)}
 	}
 	return nil
 }
@@ -99,7 +103,7 @@ func (s *Studio) savePack(m pack.Manifest, st packState) error {
 	if err = os.Rename(f.Name(), filepath.Join(s.registryDir(), m.ID+".json")); err != nil {
 		return err
 	}
-	s.packs[m.ID] = installedPack{st, m}
+	s.packs[m.ID] = installedPack{st, m, packSourceRegistered, s.versionDir(m.ID, st.Active)}
 	select {
 	case s.stillWake <- struct{}{}:
 	default:
@@ -185,7 +189,7 @@ func validatePack(dir string) (pack.Manifest, error) {
 
 func (s *Studio) Presets(id string) (map[string]map[string]any, error) {
 	if p, ok := s.installed(id); ok {
-		return p.manifest.Presets(s.versionDir(id, p.state.Active))
+		return p.manifest.Presets(p.dir)
 	}
 	for _, t := range s.items {
 		if t.ID == id {
@@ -239,6 +243,11 @@ func (s *Studio) importPack(dir string, update bool) (PackReceipt, error) {
 		}
 	}
 	old, exists := s.packs[m.ID]
+	if exists && old.source == packSourceScanned {
+		// 扫描条目只是索引，注册包直接接管该 ID。
+		exists = false
+		old = installedPack{}
+	}
 	for id, p := range s.packs {
 		if id != m.ID && p.manifest.CatalogID == m.CatalogID {
 			return result, fmt.Errorf("清单编号已分配给 %s", id)
@@ -325,7 +334,7 @@ func (s *Studio) Manifest(id string) (map[string]any, error) {
 	if !ok {
 		return nil, errors.New("未找到已入库的 v1 素材包")
 	}
-	data, err := os.ReadFile(filepath.Join(s.versionDir(id, p.state.Active), "motion.json"))
+	data, err := os.ReadFile(filepath.Join(p.dir, "motion.json"))
 	if err != nil {
 		return nil, err
 	}

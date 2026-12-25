@@ -109,9 +109,12 @@ func (s *Studio) stillPaths(id, revision, orientation, variant string) StillPath
 	cache := s.stillCache(id, revision, orientation, variant)
 	var paths StillPaths
 	if revision != "" && variant == "default" {
-		supplied := filepath.Join(s.versionDir(id, revision), "preview", orientation)
-		paths.Cover = existingStill(supplied, "cover")
-		paths.Sheet = existingStill(supplied, "sheet")
+		suppliedDir, err := s.packDirFor(id, revision)
+		if err == nil {
+			supplied := filepath.Join(suppliedDir, "preview", orientation)
+			paths.Cover = existingStill(supplied, "cover")
+			paths.Sheet = existingStill(supplied, "sheet")
+		}
 	}
 	if paths.Cover == "" {
 		paths.Cover = existingStill(cache, "cover")

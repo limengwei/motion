@@ -39,7 +39,10 @@ func (s *Studio) previewPack(w http.ResponseWriter, r *http.Request) {
 		}
 		rev = requested
 	}
-	dir := s.versionDir(p.manifest.ID, rev)
+	dir := p.dir
+	if p.source != packSourceScanned {
+		dir = s.versionDir(p.manifest.ID, rev)
+	}
 	if rev != p.state.Active {
 		m, err := pack.Load(dir)
 		if err != nil {
