@@ -49,6 +49,28 @@ studio/packs/text.line-mask/
 
 转场另填 `cut`，以总时长的比例表示可安全切换底层镜头的起点、推荐切点和终点。例如 `{"from":0.43,"at":0.5,"to":0.57}` 在 2 秒转场中对应 0.86 至 1.14 秒，推荐在 1 秒处切换。实际画面须与声明区间一致。
 
+### 时长策略声明
+
+可选的 `durationPolicy` 对象声明该包支持的时长调整方式与约束：
+
+~~~json
+"durationPolicy": {
+  "default": "scale",
+  "allowed": ["scale", "fixed", "hold"],
+  "range": [1, 30],
+  "phases": [0.2, 0.6, 0.2]
+}
+~~~
+
+| 字段 | 说明 |
+| --- | --- |
+| `allowed` | 必填。渲染请求可用的策略集合：`scale` 等比拉伸（所有包的默认能力）、`fixed` 按原生节奏播放、`loop` 循环填充至请求时长、`hold` 按相位重排停留。 |
+| `default` | 可选。请求方只传 `segments` 未指明策略时采用；须在 `allowed` 内。 |
+| `range` | 可选。可请求的时长范围 `[最短, 最长]` 秒，须满足 0 < 最短 < 最长；缺省沿用全局上限 600。 |
+| `phases` | `allowed` 含 `hold` 时必填。入场、停留、退场占原生时长的比例，各项均在 [0,1] 且和为 1。 |
+
+未声明 `durationPolicy` 的包请求策略会被明确拒绝（仅调整时长仍可行，等同隐式 scale）。`fixed`、`loop` 与 `hold` 由系统在渲染页注入适配器实现，要求 `motion.js` 按上文约定注册 `window.__timelines.motion` 且时间线总长等于 `settings.duration`。注意 `hold` 适配器重映射时间线**第一个顶层 tween** 的进度曲线：多条错峰 tween 的编排请只声明 `scale`、`fixed` 或 `loop`，或将主动画收敛为单一驱动 tween 后再声明 `hold`。声明任何策略前，务必用 `render_motion` 实际渲染并核对时长与节奏。
+
 ## 参数与渲染入口
 
 `parameters` 是以参数名为键的对象。每项填写 JSON Schema 的 `type`、中文 `title`、有效的 `default`，以及 `x-group`，取 `basic` 或 `advanced`。没有可调参数时填 `{}`。按语义补充 `minimum`、`maximum`、`enum`、`pattern` 或嵌套结构。数组用 `items`，对象用 `properties`、`required` 等键。完整可运行的参数示例见 [motion.json](examples/data.counter/motion.json)。

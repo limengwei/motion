@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -38,6 +39,8 @@ type Template struct {
 	Cut         *CutSpec              `json:"cut,omitempty"`
 	// Phases 是时间相位（入场、停留、退场占原生时长的比例），供 hold 策略与分段调整使用。
 	Phases      *[3]float64           `json:"phases,omitempty"`
+	// DurationPolicy 声明素材包支持的时长策略与范围；内置模板缺省支持全部策略，不填。
+	DurationPolicy *pack.DurationPolicySpec `json:"durationPolicy,omitempty"`
 	ID          string                `json:"id"`
 	Name        string                `json:"name"`
 	Category    string                `json:"category"`
@@ -266,22 +269,31 @@ func (s *Studio) resolve(o *RenderOptions) (Template, error) {
 		t.Image = *o.Image
 	}
 	if o.DurationPolicy != "" || o.Segments != nil {
+		allowed, phases, durationRange := []string{"scale", "fixed", "loop", "hold"}, t.Phases, (*[2]float64)(nil)
 		if o.revision != "" {
-			return t, errors.New("素材包暂不支持时长策略")
+			spec := t.DurationPolicy
+			if spec == nil || len(spec.Allowed) == 0 {
+				return t, errors.New("素材包暂不支持时长策略")
+			}
+			allowed, phases, durationRange = spec.Allowed, spec.Phases, spec.Range
+			if o.DurationPolicy == "" {
+				o.DurationPolicy = spec.Default
+			}
 		}
 		if o.DurationPolicy == "" {
 			o.DurationPolicy = "hold"
 		}
-		switch o.DurationPolicy {
-		case "scale", "fixed", "loop", "hold":
-		default:
-			return t, errors.New("durationPolicy 应为 scale、fixed、loop 或 hold")
+		if !slices.Contains(allowed, o.DurationPolicy) {
+			return t, fmt.Errorf("durationPolicy 应为 %s 之一", strings.Join(allowed, "、"))
+		}
+		if durationRange != nil && (o.Duration < durationRange[0] || o.Duration > durationRange[1]) {
+			return t, fmt.Errorf("duration 应在 [%g,%g] 秒内", durationRange[0], durationRange[1])
 		}
 		if o.Segments != nil && o.DurationPolicy != "hold" {
 			return t, errors.New("segments 仅适用于 hold 策略")
 		}
 		if o.DurationPolicy == "hold" {
-			if t.Phases == nil {
+			if phases == nil {
 				return t, errors.New("该模板不支持 hold 策略")
 			}
 			if o.Segments != nil {
@@ -361,11 +373,11 @@ func embedInputImages(dir string, values map[string]any) error {
 	}
 	return nil
 }
-// builtinTimingScript 在内置样例页面注入时长策略配置与适配器：
+// timingScript 在页面注入时长策略配置与适配器（内置样例与 v1 素材包通用）：
 // scale 等比（默认）、fixed 固定原生节奏、loop 循环填充、hold 调整停留或按分段重排节奏。
-func builtinTimingScript(t Template, o RenderOptions) string {
+func timingScript(native float64, phases *[3]float64, o RenderOptions) string {
 	policy := o.DurationPolicy
-	if policy == "" {
+	if policy == "" || policy == "scale" {
 		if o.Segments == nil {
 			return ""
 		}
@@ -377,9 +389,9 @@ func builtinTimingScript(t Template, o RenderOptions) string {
 		Native   float64         `json:"native"`
 		Phases   *[3]float64     `json:"phases,omitempty"`
 		Segments *TimingSegments `json:"segments,omitempty"`
-	}{Policy: policy, Duration: o.Duration, Native: t.NativeDuration}
+	}{Policy: policy, Duration: o.Duration, Native: native}
 	if policy == "hold" {
-		cfg.Phases = t.Phases
+		cfg.Phases = phases
 		cfg.Segments = o.Segments
 	}
 	data, err := json.Marshal(cfg)
@@ -439,6 +451,25 @@ func (s *Studio) stageSource(o *RenderOptions) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		var phases *[3]float64
+		if m.DurationPolicy != nil {
+			phases = m.DurationPolicy.Phases
+		}
+		if script := timingScript(m.Duration, phases, *o); script != "" {
+			entry := filepath.Join(dir, "index.html")
+			raw, readErr := os.ReadFile(entry)
+			if readErr != nil {
+				os.RemoveAll(dir)
+				return "", readErr
+			}
+			if updated := strings.Replace(string(raw), "</body>", script+"</body>", 1); updated == string(raw) {
+				os.RemoveAll(dir)
+				return "", errors.New("素材包入口缺少 </body>，无法注入时长策略")
+			} else if err = os.WriteFile(entry, []byte(updated), 0600); err != nil {
+				os.RemoveAll(dir)
+				return "", err
+			}
+		}
 		if err := embedInputImages(dir, packValues(*o)); err != nil {
 			os.RemoveAll(dir)
 			return "", err
@@ -471,15 +502,16 @@ func (s *Studio) stageSource(o *RenderOptions) (string, error) {
 		}
 		t.Image = name
 	}
-	// phases 是编排元数据，不属于渲染参数，注入页面时剔除。
+	// phases 与 durationPolicy 是编排元数据，不属于渲染参数，注入页面时剔除。
 	t2 := t
 	t2.Phases = nil
+	t2.DurationPolicy = nil
 	params, err := json.Marshal(t2)
 	if err != nil {
 		return "", err
 	}
 	html := strings.NewReplacer("__W__", fmt.Sprint(width), "__H__", fmt.Sprint(height), "__D__", fmt.Sprint(t.Duration), "__PARAMS__", string(params)).Replace(string(raw))
-	if script := builtinTimingScript(t, *o); script != "" {
+	if script := timingScript(t.NativeDuration, t.Phases, *o); script != "" {
 		html = strings.Replace(html, "</body>", script+"</body>", 1)
 	}
 	js, _ := source.ReadFile("studio/motion.js")
@@ -578,7 +610,7 @@ func gsapAsset() ([]byte, error) {
 	return assets.ReadFile("frontend/dist/motion/data.counter/landscape/gsap.min.js")
 }
 func asTemplate(m pack.Manifest, revision string) Template {
-	t := Template{Transparent: m.Transparent, Loop: m.Loop, ID: m.ID, Name: m.Name, Category: m.Category, Duration: m.Duration, Description: m.Description, Tags: m.Tags, CatalogID: m.CatalogID, Revision: revision}
+	t := Template{Transparent: m.Transparent, Loop: m.Loop, ID: m.ID, Name: m.Name, Category: m.Category, Duration: m.Duration, Description: m.Description, Tags: m.Tags, CatalogID: m.CatalogID, Revision: revision, DurationPolicy: m.DurationPolicy}
 	if m.Cut != nil {
 		t.Cut = &CutSpec{At: m.Cut.At, From: m.Cut.From, To: m.Cut.To}
 	}
@@ -622,6 +654,8 @@ type SearchResult struct {
 	Loop        bool    `json:"loop"`
 	CoverPath   string  `json:"coverPath,omitempty"`
 	SheetPath   string  `json:"sheetPath,omitempty"`
+	// DurationPolicy 声明 v1 素材包支持的时长策略；为空表示该素材不支持策略请求。
+	DurationPolicy *pack.DurationPolicySpec `json:"durationPolicy,omitempty"`
 }
 
 func (s *Studio) searchMCP(in SearchInput) []SearchResult {
@@ -643,7 +677,7 @@ func (s *Studio) searchMCP(in SearchInput) []SearchResult {
 			}
 		}
 		p := t.Previews[in.Orientation]
-		results = append(results, SearchResult{ID: t.ID, Name: t.Name, Category: t.Category, CatalogID: t.CatalogID, Description: t.Description, Duration: t.Duration, Transparent: t.Transparent, Loop: t.Loop, CoverPath: p.Cover, SheetPath: p.Sheet})
+		results = append(results, SearchResult{ID: t.ID, Name: t.Name, Category: t.Category, CatalogID: t.CatalogID, Description: t.Description, Duration: t.Duration, Transparent: t.Transparent, Loop: t.Loop, CoverPath: p.Cover, SheetPath: p.Sheet, DurationPolicy: t.DurationPolicy})
 	}
 	return results
 }

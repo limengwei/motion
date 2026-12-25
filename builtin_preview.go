@@ -38,9 +38,10 @@ func (s *Studio) serveBuiltinPreview(w http.ResponseWriter, r *http.Request, id,
 	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'")
 	switch name {
 	case "index.html":
-		// phases 是编排元数据，不属于渲染参数，注入页面时剔除。
+		// phases 与 durationPolicy 是编排元数据，不属于渲染参数，注入页面时剔除。
 		stripped := *template
 		stripped.Phases = nil
+		stripped.DurationPolicy = nil
 		params, err := json.Marshal(&stripped)
 		if err != nil {
 			http.Error(w, err.Error(), 500)

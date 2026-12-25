@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -24,7 +25,52 @@ type Manifest struct {
 	ID, CatalogID, Category string
 	Duration                float64
 	Cut                     *struct{ At, From, To float64 }
+	DurationPolicy          *DurationPolicySpec
 	Parameters              map[string]*jsonschema.Schema
+}
+
+// DurationPolicySpec 声明素材包支持的时长策略：default 缺省为 scale，
+// allowed 为可用策略集合，range 限定可请求的时长范围，phases 供 hold 策略按比例重排节奏。
+type DurationPolicySpec struct {
+	Default string      `json:"default,omitempty"`
+	Allowed []string    `json:"allowed"`
+	Range   *[2]float64 `json:"range,omitempty"`
+	Phases  *[3]float64 `json:"phases,omitempty"`
+}
+
+var durationPolicyNames = []string{"scale", "fixed", "loop", "hold"}
+
+func (p *DurationPolicySpec) normalize() error {
+	if len(p.Allowed) == 0 {
+		return errors.New("durationPolicy.allowed 不能为空")
+	}
+	for _, name := range p.Allowed {
+		if !slices.Contains(durationPolicyNames, name) {
+			return fmt.Errorf("durationPolicy 策略应为 scale、fixed、loop 或 hold：%s", name)
+		}
+	}
+	if p.Default != "" && !slices.Contains(p.Allowed, p.Default) {
+		return errors.New("durationPolicy.default 必须在 allowed 列表内")
+	}
+	if slices.Contains(p.Allowed, "hold") && p.Phases == nil {
+		return errors.New("声明 hold 策略时必须提供 phases 时间相位")
+	}
+	if p.Phases != nil {
+		sum := 0.0
+		for _, v := range p.Phases {
+			if v < 0 || v > 1 {
+				return errors.New("phases 各项应在 [0,1] 内")
+			}
+			sum += v
+		}
+		if math.Abs(sum-1) > 1e-9 {
+			return errors.New("phases 三项之和应为 1")
+		}
+	}
+	if p.Range != nil && !(p.Range[0] > 0 && p.Range[1] > p.Range[0]) {
+		return errors.New("range 应满足 0 < 最小时长 < 最大时长")
+	}
+	return nil
 }
 
 func Load(dir string) (Manifest, error) {
@@ -61,6 +107,11 @@ func Load(dir string) (Manifest, error) {
 	}
 	if m.Cut != nil && (m.Cut.From > m.Cut.At || m.Cut.At > m.Cut.To) {
 		return m, errors.New("推荐切点必须位于安全区间内")
+	}
+	if m.DurationPolicy != nil {
+		if err := m.DurationPolicy.normalize(); err != nil {
+			return m, err
+		}
 	}
 	return m, nil
 }
@@ -101,6 +152,11 @@ func HTML(dir string, m Manifest, orientation, resolution, preset string, overri
 	}
 	if math.IsNaN(duration) || duration <= 0 || duration > 600 {
 		return "", errors.New("duration 应在 (0,600] 秒内")
+	}
+	if m.DurationPolicy != nil && m.DurationPolicy.Range != nil {
+		if duration < m.DurationPolicy.Range[0] || duration > m.DurationPolicy.Range[1] {
+			return "", fmt.Errorf("duration 应在 [%g,%g] 秒内", m.DurationPolicy.Range[0], m.DurationPolicy.Range[1])
+		}
 	}
 	params["duration"] = duration
 	w, h := 1920, 1080
