@@ -1,6 +1,6 @@
 # Motion 开发交接 · 2026-12-25
 
-**下次从用户手动验收接手。** 分支为 `master`，最后功能提交是 `448fdc7`。规划中的剪辑交付各项均已交付并经真实成片验证：静态预览、按需 MP4 预览、转场切点、外部图片输入、详情页暂停重播、环境安装引导、时长策略（MCP 与桌面均可用）、透明格式矩阵（WebM 拍平检测与警示、MOV ProRes 保真）。素材 Agent 的 studio 重构已完成（首批 157 个 v1 包三件套齐全，`motion-gen` 已退出、19428 端口空闲），studio 与 Go 侧的 git 界线已对齐：15 个构建必需文件（Go 包源码、embed 资产、前端 prepare 链、测试夹具）留在 git，素材清单与产物（catalog、packs、local-fonts）出库，内置切点与时间相位声明已从 library.go 硬编码迁入 templates.json（`7481dc1`、`448fdc7`）。`bin/motion-candidate.exe` 是 10:42 构建（不含上述两个对齐提交，验收通过后需重建）。
+**下次从用户手动验收接手。** 分支为 `master`，最后功能提交是 `d577364`。规划中的剪辑交付各项均已交付并经真实成片验证：静态预览、按需 MP4 预览、转场切点、外部图片输入、详情页暂停重播、环境安装引导、时长策略（MCP 与桌面均可用）、透明格式矩阵（WebM 拍平检测与警示、MOV ProRes 保真）。素材 Agent 的 studio 重构已完成（首批 157 个 v1 包三件套齐全，`motion-gen` 已退出、19428 端口空闲），studio 与 Go 侧的 git 界线已对齐：15 个构建必需文件（Go 包源码、embed 资产、前端 prepare 链、测试夹具）留在 git，素材清单与产物（catalog、packs、local-fonts）出库，内置切点与时间相位声明已从 library.go 硬编码迁入 templates.json（`7481dc1`、`448fdc7`）。**v1 素材包的时长策略声明已交付**：`motion.json` 可声明 `durationPolicy`（default/allowed/range/phases），MCP 与桌面导出面板按声明校验与展示，渲染页注入与内置相同的时长适配器（`0b47fee`、`d577364`）。`bin/motion-candidate.exe` 是 10:42 构建（不含上述提交，验收通过后需重建）。
 
 ## 现场与版本
 
@@ -25,20 +25,23 @@
 | 透明格式实测与警示：MOV ProRes 4444（yuva444p12le）真实保留透明；本机 Windows ffmpeg/libvpx-vp9 构建只写 ALPHA_MODE 标签不输出 alpha 数据，WebM 被拍平——渲染完成后抽样检测，透明丢失时任务详情附带改用 MOV 的警示；MP4 不透明无警示；4K/竖屏尺寸与时长精确 | `dada9c7` |
 | studio git 界线对齐：恢复素材 Agent 暂存删除的 15 个构建必需文件，剥离 catalog/CATALOG.md 出库，ignore 收敛为素材产物（packs、catalog、local-fonts） | `7481dc1` |
 | 内置切点与时间相位迁移：builtinCuts/builtinPhases 硬编码表迁入 templates.json 的 `cut`/`phases` 字段，模板数据自包含；phases 为编排元数据，注入页面参数时剔除 | `448fdc7` |
+| v1 包时长策略声明：motion.json 可选 `durationPolicy` 对象（allowed 必填；default 可选；range 限定时长范围；allowed 含 hold 时 phases 必填），schema 与 AUTHORING 同步扩展；resolve 按声明校验（未声明包请求策略仍明确拒绝）；渲染页复用统一时长适配器（hold 重映射第一个顶层 tween 的约定已写入 AUTHORING）；search_motion/桌面 Template 暴露声明；页面参数剔除编排元数据 | `0b47fee` |
+| 桌面导出面板对 v1 声明包显示策略下拉（按 allowed 过滤）与时长范围校验提示；wails 绑定随类型重新生成 | `d577364` |
 
 ## 下次任务
 
-1. **用户手动验收桌面端。** 用 `bin/motion-candidate.exe`（19428 端口现已空闲，`motion-gen` 已退出，无冲突）。重点：详情页暂停重播、时长策略成片的节奏观感、切点与图片输入、安装引导。验收通过后用最新代码重建候选版（当前 exe 不含 `7481dc1`/`448fdc7` 两个对齐提交，二者不改功能行为，仅数据源迁移与库界线）。
-2. **v1 素材包的时长策略声明**：扩展 motion.json 规范（默认策略、可用策略、时长范围），管线已就绪（当前对包请求策略返回明确错误）。素材 Agent 已收工，`motion.schema.json`/AUTHORING 可直接动，无需再协调。
+1. **用户手动验收桌面端。** 用 `bin/motion-candidate.exe`（19428 端口现已空闲，`motion-gen` 已退出，无冲突）。重点：详情页暂停重播、时长策略成片的节奏观感、切点与图片输入、安装引导。验收通过后用最新代码重建候选版（当前 exe 不含对齐与策略声明等提交，功能行为不变面外新增）。
+2. **首批 157 个 v1 包尚未声明 durationPolicy**：素材 Agent 后续批次可按新规范声明；存量包如需策略支持由其作者补声明。验收时长策略效果可用桌面端对内置样例或后续声明包测试。
 
 完整设计与验收项见[本地动效素材管理器与 HTTP MCP](<.agents/specs/本地动效素材管理器与 HTTP MCP.md>)。本机开发约定见[项目规范](.agents/rules/development.md)和 [Wails 3 技能](.agents/skills/wails3/SKILL.md)。常用命令、字体配置和 MCP 参数示例见 [README](README.md)。
 
 ## 本轮验证过的命令
 
 ```powershell
-go build . ./studio               # 通过（./... 含 build/ios 脚手架，Windows 上本就不可编）
-go test -count=1 . ./studio       # 全部通过
-node studio/prepare.mjs           # 前端构建链正常
+go build . ./studio ./cmd/motionpack   # 通过（./... 含 build/ios 脚手架，Windows 上本就不可编）
+go test -count=1 . ./studio            # 全部通过（新增 policy 校验/resolve/注入/暴露测试）
+npm run build --prefix frontend        # vue-tsc + vite 通过，绑定重新生成
+# motionpack 真实链路：注入 durationPolicy 声明的参考包打包通过；-duration 31 被拒「duration 应在 [1,30] 秒内」
 ```
 
-注意：`.verify/workspace-dev/` 隔离环境与冒烟脚本已不存在，真实成片验证需另行搭环境或直接用桌面候选版验收。
+注意：`.verify/workspace-dev/` 隔离环境与冒烟脚本已不存在。真实成片的策略观感验收留给桌面端（用户已确认不走 headless 验证）。工作区另有他人未提交改动（`.gitignore` 的 `/*.exe`、`build/darwin/icons.icns`、`build/windows/icon.ico`），非本会话所改，未带入提交。
