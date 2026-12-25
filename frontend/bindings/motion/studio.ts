@@ -88,3 +88,10 @@ export function Submit(o: $models.RenderOptions): $CancellablePromise<$models.Ta
 export function SubmitBatch(input: $models.BatchInput): $CancellablePromise<$models.Batch> {
     return $Call.ByID(2871847230, input);
 }
+
+/**
+ * Same input returns the cached file; an in-flight task is shared instead of re-rendered.
+ */
+export function SubmitVideoPreview(p: $models.VideoPreviewInput): $CancellablePromise<$models.Task> {
+    return $Call.ByID(884703443, p);
+}

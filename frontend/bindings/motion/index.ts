@@ -9,6 +9,7 @@ export {
 export type {
     Batch,
     BatchInput,
+    CutSpec,
     HistoryEntry,
     HistoryPage,
     PackReceipt,
@@ -18,5 +19,8 @@ export type {
     RenderOptions,
     StillPaths,
     Task,
-    Template
+    TaskCut,
+    Template,
+    TimingSegments,
+    VideoPreviewInput
 } from "./models.js";
