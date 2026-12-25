@@ -10,41 +10,51 @@ import (
 	"testing"
 )
 
-// Chrome may deliver opaque frames as RGB and others as RGBA; the stills must
-// end up in one pixel format or ffmpeg drops selected frames.
-func TestWriteStillNormalizesMixedFormats(t *testing.T) {
+// Chrome may deliver opaque frames as RGB and others as RGBA; Go's PNG encoder
+// would write opaque pixels back without alpha. The raw stream must carry one
+// fixed rgba format so ffmpeg frame selection stays stable.
+func TestWriteStillsRawUsesOneFormat(t *testing.T) {
 	dir := t.TempDir()
-	rgba := image.NewNRGBA(image.Rect(0, 0, 4, 4))
+	rgba := image.NewNRGBA(image.Rect(0, 0, 4, 2))
 	rgba.Set(1, 1, color.NRGBA{R: 10, G: 20, B: 30, A: 128})
-	opaque := image.NewRGBA(image.Rect(0, 0, 4, 4))
-	opaque.Set(2, 2, color.RGBA{R: 40, G: 50, B: 60, A: 255})
-	src := make(map[string]*image.Image)
-	for name, img := range map[string]image.Image{"alpha": rgba, "opaque": opaque} {
-		path := filepath.Join(dir, name+".png")
+	opaque := image.NewRGBA(image.Rect(0, 0, 4, 2))
+	opaque.Set(2, 1, color.RGBA{R: 40, G: 50, B: 60, A: 255})
+	files := make([]string, 0, 2)
+	for _, item := range []struct {
+		name string
+		img  image.Image
+	}{{"alpha", rgba}, {"opaque", opaque}} {
 		var buf bytes.Buffer
-		if err := png.Encode(&buf, img); err != nil {
+		if err := png.Encode(&buf, item.img); err != nil {
 			t.Fatal(err)
 		}
+		path := filepath.Join(dir, item.name+".png")
 		if err := os.WriteFile(path, buf.Bytes(), 0600); err != nil {
 			t.Fatal(err)
 		}
-		src[name] = &img
+		files = append(files, path)
 	}
-	for name := range src {
-		dst := filepath.Join(dir, "still-"+name+".png")
-		if err := writeStill(dst, filepath.Join(dir, name+".png")); err != nil {
-			t.Fatal(err)
-		}
-		raw, err := os.ReadFile(dst)
-		if err != nil {
-			t.Fatal(err)
-		}
-		decoded, err := png.Decode(bytes.NewReader(raw))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := decoded.(*image.NRGBA); !ok {
-			t.Fatalf("%s stayed %T", name, decoded)
-		}
+	raw, size, err := writeStillsRaw(dir, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if size != "4x2" {
+		t.Fatal(size)
+	}
+	data, err := os.ReadFile(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const frameBytes = 4 * 2 * 4
+	if len(data) != frameBytes*6 {
+		t.Fatalf("raw size %d", len(data))
+	}
+	// With two sources, frames 0-2 repeat the first file; its semi-transparent pixel survives.
+	if alpha := data[(1*4+1)*4+3]; alpha != 128 {
+		t.Fatalf("alpha %d", alpha)
+	}
+	// Frames 3-5 come from the opaque RGB image; alpha must be filled in.
+	if opaqueAlpha := data[frameBytes*3+(1*4+2)*4+3]; opaqueAlpha != 255 {
+		t.Fatalf("opaque alpha %d", opaqueAlpha)
 	}
 }

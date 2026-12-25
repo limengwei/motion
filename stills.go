@@ -206,18 +206,17 @@ func (s *Studio) captureStills(ctx context.Context, dir, cache string, o RenderO
 		return errors.New("HyperFrames 没有输出关键帧")
 	}
 	// Very short compositions can have fewer distinct timestamps; repeat their nearest frame.
-	// Chrome saves fully opaque frames as RGB while others keep alpha; a mixed sequence makes
-	// ffmpeg renegotiate its filter graph and drop selected frames. Normalize every still.
-	for i := range 6 {
-		src := files[(i*(len(files)-1)+2)/5]
-		if err := writeStill(filepath.Join(frames, fmt.Sprintf("still-%d.png", i)), src); err != nil {
-			return err
-		}
+	// Chrome stores fully opaque frames without alpha, and Go's PNG encoder writes opaque
+	// images back as RGB, so a PNG sequence can still mix pixel formats. One fixed rgba raw
+	// stream keeps ffmpeg's filter graph stable and frame selection deterministic.
+	raw, size, err := writeStillsRaw(frames, files)
+	if err != nil {
+		return err
 	}
 	if err = os.MkdirAll(cache, 0700); err != nil {
 		return err
 	}
-	args := []string{"-hide_banner", "-loglevel", "error", "-y", "-i", filepath.Join(frames, "still-%d.png")}
+	args := []string{"-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", size, "-i", raw}
 	coverScale, tileScale := "640:360", "320:180"
 	if o.Orientation == "portrait" {
 		coverScale, tileScale = "360:640", "180:320"
@@ -250,26 +249,44 @@ func (s *Studio) captureStills(ctx context.Context, dir, cache string, o RenderO
 	return nil
 }
 
-func writeStill(dst, src string) error {
-	raw, err := os.ReadFile(src)
+func decodeStill(path string) (*image.NRGBA, error) {
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	img, err := png.Decode(bytes.NewReader(raw))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if _, ok := img.(*image.NRGBA); !ok {
-		converted := image.NewNRGBA(img.Bounds())
-		draw.Draw(converted, converted.Bounds(), img, image.Point{}, draw.Src)
-		img = converted
+	nrgba, ok := img.(*image.NRGBA)
+	if !ok {
+		nrgba = image.NewNRGBA(img.Bounds())
+		draw.Draw(nrgba, nrgba.Bounds(), img, image.Point{}, draw.Src)
 	}
-	file, err := os.Create(dst)
+	return nrgba, nil
+}
+
+func writeStillsRaw(dir string, files []string) (string, string, error) {
+	path := filepath.Join(dir, "stills.raw")
+	file, err := os.Create(path)
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	defer file.Close()
-	return png.Encode(file, img)
+	size := ""
+	for i := range 6 {
+		img, err := decodeStill(files[(i*(len(files)-1)+2)/5])
+		if err != nil {
+			return "", "", err
+		}
+		if size == "" {
+			size = fmt.Sprintf("%dx%d", img.Bounds().Dx(), img.Bounds().Dy())
+		}
+		if _, err := file.Write(img.Pix); err != nil {
+			return "", "", err
+		}
+	}
+	return path, size, nil
 }
 
 func checkWebP(path string) error {
