@@ -7,7 +7,8 @@
     "duration": 3,
     "color": "#68f1d0",
     "text": "本月销量",
-    "value": 12800
+    "value": 12800,
+    "phases": [0.08333333333333333, 0.9166666666666666, 0]
   },
   {
     "id": "packaging.lower-third",
@@ -17,7 +18,8 @@
     "duration": 4,
     "color": "#b8a4fd",
     "text": "林   安",
-    "subtitle": "产品设计师"
+    "subtitle": "产品设计师",
+    "phases": [0.16666666666666666, 0.7083333333333334, 0.125]
   },
   {
     "id": "transition.shutters",
@@ -26,6 +28,8 @@
     "description": "两扇斜切色板合拢并完全遮挡画面，随后揭开下一个镜头。",
     "duration": 1.5,
     "color": "#69d3ff",
-    "text": ""
+    "text": "",
+    "cut": {"at": 0.5, "from": 0.43, "to": 0.57},
+    "phases": [0.43, 0.14, 0.43]
   }
 ]

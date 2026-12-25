@@ -36,6 +36,8 @@ type Template struct {
 	Tags        []string              `json:"tags,omitempty"`
 	CatalogID   string                `json:"catalogId,omitempty"`
 	Cut         *CutSpec              `json:"cut,omitempty"`
+	// Phases 是时间相位（入场、停留、退场占原生时长的比例），供 hold 策略与分段调整使用。
+	Phases      *[3]float64           `json:"phases,omitempty"`
 	ID          string                `json:"id"`
 	Name        string                `json:"name"`
 	Category    string                `json:"category"`
@@ -58,16 +60,6 @@ type CutSpec struct {
 	To   float64 `json:"to"`
 }
 
-var builtinCuts = map[string]CutSpec{
-	"transition.shutters": {At: 0.5, From: 0.43, To: 0.57},
-}
-
-// 内置样例的时间相位（入场、停留、退场占原生时长的比例），供 hold 策略与分段调整使用。
-var builtinPhases = map[string][3]float64{
-	"transition.shutters":   {0.43, 0.14, 0.43},
-	"packaging.lower-third": {1.0 / 6, 1 - 1.0/6 - 1.0/8, 1.0 / 8},
-	"data.counter":          {1.0 / 12, 1 - 1.0/12, 0},
-}
 type RenderOptions struct {
 	revision string
 	ID       string `json:"id"`
@@ -144,9 +136,6 @@ func openStudio(ctx context.Context, root string) (*Studio, error) {
 		for i := range s.items {
 			s.items[i].Transparent = true
 			s.items[i].CatalogID = builtinSlots[s.items[i].ID]
-			if cut, ok := builtinCuts[s.items[i].ID]; ok {
-				s.items[i].Cut = &cut
-			}
 		}
 	}
 	if err == nil {
@@ -292,7 +281,7 @@ func (s *Studio) resolve(o *RenderOptions) (Template, error) {
 			return t, errors.New("segments 仅适用于 hold 策略")
 		}
 		if o.DurationPolicy == "hold" {
-			if _, ok := builtinPhases[o.ID]; !ok {
+			if t.Phases == nil {
 				return t, errors.New("该模板不支持 hold 策略")
 			}
 			if o.Segments != nil {
@@ -390,8 +379,7 @@ func builtinTimingScript(t Template, o RenderOptions) string {
 		Segments *TimingSegments `json:"segments,omitempty"`
 	}{Policy: policy, Duration: o.Duration, Native: t.NativeDuration}
 	if policy == "hold" {
-		phases := builtinPhases[t.ID]
-		cfg.Phases = &phases
+		cfg.Phases = t.Phases
 		cfg.Segments = o.Segments
 	}
 	data, err := json.Marshal(cfg)
@@ -483,7 +471,10 @@ func (s *Studio) stageSource(o *RenderOptions) (string, error) {
 		}
 		t.Image = name
 	}
-	params, err := json.Marshal(t)
+	// phases 是编排元数据，不属于渲染参数，注入页面时剔除。
+	t2 := t
+	t2.Phases = nil
+	params, err := json.Marshal(t2)
 	if err != nil {
 		return "", err
 	}
