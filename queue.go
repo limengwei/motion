@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/png"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -18,9 +20,10 @@ import (
 
 type queuedRender struct {
 	RenderOptions
-	Revision    string `json:"_revision,omitempty"`
-	WorkspaceID string `json:"_workspaceId,omitempty"`
+	Revision    string   `json:"_revision,omitempty"`
+	WorkspaceID string   `json:"_workspaceId,omitempty"`
 	Cut         *TaskCut `json:"_cut,omitempty"`
+	Transparent bool     `json:"_transparent,omitempty"`
 }
 
 // TaskCut 按任务时长与帧率换算转场的推荐切点和连续完全遮挡的帧区间（含首尾帧，第 0 帧起算）。
@@ -173,7 +176,7 @@ func (s *Studio) enqueue(input BatchInput, group bool, origin string) (Batch, er
 				c := computeTaskCut(*t.Cut, o.Duration, o.FPS)
 				cut = &c
 			}
-			jobs[i].input, err = json.Marshal(queuedRender{RenderOptions: o, Revision: o.revision, Cut: cut})
+			jobs[i].input, err = json.Marshal(queuedRender{RenderOptions: o, Revision: o.revision, Cut: cut, Transparent: t.Transparent})
 		}
 		if err != nil {
 			reasons = append(reasons, fmt.Sprintf("tasks[%d] (%s): %v", i, item.ID, err))
@@ -485,5 +488,57 @@ func (s *Studio) runClaimed(ctx, taskCtx context.Context, t claimedTask) {
 	}
 	if err = s.finish(ctx, t, input.RenderOptions, staged, err); err != nil && ctx.Err() == nil {
 		fmt.Fprintln(os.Stderr, "Motion queue:", err)
+	} else if err == nil && input.Transparent && input.Format == "webm" {
+		s.warnFlattenedWebm(ctx, t.id, input.Duration/2)
 	}
+}
+
+// 部分 Windows ffmpeg/libvpx-vp9 构建只写 ALPHA_MODE 标签而不输出 alpha 数据，
+// 透明素材的 WebM 会被拍平为不透明；抽样检测并在任务详情中提示。
+func (s *Studio) warnFlattenedWebm(ctx context.Context, id string, at float64) {
+	task, err := s.Status(id)
+	if err != nil || task.State != "completed" || task.Output == "" || task.Detail != "" {
+		return
+	}
+	if !videoAlphaAllOpaque(task.Output, at) {
+		return
+	}
+	_, _ = s.db.ExecContext(ctx, "UPDATE tasks SET detail=? WHERE id=? AND state='completed'",
+		"本机 ffmpeg 的 VP9 编码未输出透明通道，WebM 透明已被拍平为不透明；建议改用 MOV（ProRes 4444）导出。", id)
+}
+
+func videoAlphaAllOpaque(video string, at float64) bool {
+	frame, err := os.CreateTemp(filepath.Dir(video), ".alpha-*.png")
+	if err != nil {
+		return false
+	}
+	name := frame.Name()
+	frame.Close()
+	defer os.Remove(name)
+	cmd := exec.Command("ffmpeg", "-v", "error", "-y", "-ss", fmt.Sprintf("%.3f", at), "-i", video, "-frames:v", "1", "-vf", "scale=8:8", "-pix_fmt", "rgba", name)
+	if err := cmd.Run(); err != nil {
+		return false
+	}
+	return pngAlphaAllOpaque(name)
+}
+
+func pngAlphaAllOpaque(path string) bool {
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	img, err := png.Decode(file)
+	if err != nil {
+		return false
+	}
+	bounds := img.Bounds()
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			if _, _, _, a := img.At(x, y).RGBA(); a < 65535 {
+				return false
+			}
+		}
+	}
+	return true
 }

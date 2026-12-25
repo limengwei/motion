@@ -73,7 +73,7 @@ func (s *Studio) SubmitVideoPreview(p VideoPreviewInput) (Task, error) {
 		c := computeTaskCut(*t.Cut, o.Duration, o.FPS)
 		cut = &c
 	}
-	input, err := json.Marshal(queuedRender{RenderOptions: o, Revision: o.revision, Cut: cut})
+	input, err := json.Marshal(queuedRender{RenderOptions: o, Revision: o.revision, Cut: cut, Transparent: t.Transparent})
 	if err != nil {
 		return Task{}, err
 	}
