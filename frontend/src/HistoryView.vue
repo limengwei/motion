@@ -104,7 +104,7 @@ onUnmounted(() => { mounted = false; ++serial; clearTimeout(timer) })
         <span :class="['state', row.state]">{{ stateLabel[row.state] ?? row.state }}</span>
       </div>
       <div class="meta">
-        {{ row.origin === 'desktop' ? '桌面端' : row.origin === 'mcp' ? 'MCP' : '来源未知' }}
+        {{ row.origin === 'desktop' ? '桌面端' : row.origin === 'mcp' ? 'MCP' : row.origin === 'preview' ? '预览' : '来源未知' }}
         · {{ row.createdAt ? dates.format(new Date(row.createdAt)) : '提交时间未知' }}
       </div>
       <div v-if="row.output && row.state === 'completed'" class="path">{{ row.output }}</div>

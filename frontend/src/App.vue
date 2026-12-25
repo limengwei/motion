@@ -17,6 +17,8 @@ const output=ref(''), problem=ref(''), checks=ref<Record<string,string|undefined
 const background = ref('checker'), navCollapsed = ref(false)
 const resolution = ref('1080p'), fps = ref<number | ''>(30)
 const validFPS = computed(() => typeof fps.value === 'number' && Number.isInteger(fps.value) && fps.value >= 1 && fps.value <= 240)
+const duration = ref<number | ''>(''), policy = ref('')
+const validDuration = computed(() => duration.value === '' || (typeof duration.value === 'number' && duration.value > 0 && duration.value <= 600))
 const hovering=ref(''), zoom=ref(260), task=ref<Task>(), busy=ref(false)
 const filtered=computed(()=>items.value.filter(x=>(category.value==='全部'||category.value===x.category)&&[x.name,x.category,x.description,x.id,x.catalogId,...(x.tags??[])].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())))
 const categories=computed(()=>['全部',...new Set(items.value.map(x=>x.category))])
@@ -53,6 +55,7 @@ function select(item:Template){
  packParams.value=packDrafts.get(item.revision??'')??{};packValid.value=false
  packPreset.value=presetDrafts.get(item.revision??'')??''
  format.value=item.transparent?'webm':'mp4'
+ duration.value='';policy.value=''
  active.value=item;text.value=drafts.get(item.id)?.text??item.text;color.value=drafts.get(item.id)?.color??item.color;output.value=''
 }
 function openDetail(item:Template){
@@ -93,9 +96,12 @@ async function copyCommand(text:string){try{await navigator.clipboard.writeText(
 let timer:ReturnType<typeof setTimeout>
 async function poll(id:string){try{task.value=await Status(id);if(isActive(task.value.state))timer=setTimeout(()=>poll(id),700)}catch(e){problem.value=String(e)}}
 async function run(action:'source'|'render'){
- if(!active.value || !validFPS.value || typeof fps.value !== 'number')return
+ if(!active.value || !validFPS.value || typeof fps.value !== 'number' || !validDuration.value)return
  busy.value=true;problem.value=''
- const params={id:active.value.id,orientation:orientation.value,format:format.value,resolution:resolution.value,fps:fps.value,...(active.value.revision?{params:packParams.value,preset:packPreset.value}:{text:text.value,color:color.value})}
+ const params={id:active.value.id,orientation:orientation.value,format:format.value,resolution:resolution.value,fps:fps.value,
+  ...(duration.value!==''&&typeof duration.value==='number'?{duration:duration.value}:{}),
+  ...(!active.value.revision&&policy.value?{durationPolicy:policy.value}:{}),
+  ...(active.value.revision?{params:packParams.value,preset:packPreset.value}:{text:text.value,color:color.value})}
  try{if(action==='source')output.value=await ExportSource(params);else{const job=await Submit(params);clearTimeout(timer);await poll(job.id)}}catch(e){problem.value=String(e)}finally{busy.value=false}
 }
 onMounted(()=>{void refresh();void reloadLibrary();refreshTimer=setInterval(()=>{if(!document.hidden)void reloadLibrary()},4000);window.addEventListener('focus',reloadLibrary)})
@@ -126,10 +132,13 @@ onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEv
 <template v-if="page==='library'"><div class="frame" :class="orientation"><iframe sandbox="allow-scripts" :title="active.name" :src="preview(active,true,true)"></iframe></div><p>{{active.description}}</p><button @click="openDetail(active)">打开详情页</button></template>
 <PackFields v-if="active.revision" :key="active.revision" :id="active.id" :revision="active.revision" :values="packParams" :preset="packPreset" @preset="selectPreset" @edit="editPack" @valid="packValid=$event" /><label v-else-if="active.text">文案<input v-model="text"></label><label v-if="!active.revision">主题色<input v-model="color" type="color"></label><label>导出格式<select v-model="format"><option>webm</option><option>mov</option><option>mp4</option></select></label>
 <label>分辨率<select v-model="resolution"><option value="1080p">1080p</option><option value="4k">4K</option></select></label>
+<label>时长 (秒)<input type="number" v-model.number="duration" min="0.1" max="600" step="0.1" :placeholder="String(active.duration)" :aria-invalid="!validDuration"></label>
+<label v-if="!active.revision">时长策略<select v-model="policy"><option value="">等比（默认）</option><option value="fixed">固定节奏</option><option value="loop">循环填充</option><option value="hold">调整停留</option></select></label>
 <label>帧率 (fps)<input type="number" v-model.number="fps" min="1" max="240" step="1" list="export-rates" :aria-invalid="!validFPS"></label>
 <datalist id="export-rates"><option v-for="rate in [24,25,30,50,60]" :key="rate" :value="rate"/></datalist>
 <p v-if="!validFPS" class="error">帧率须为 1 至 240 的整数。</p>
-<button class="primary" :disabled="busy || !validFPS || (!!active.revision && !packValid)" @click="run('render')">渲染导出</button><button :disabled="busy || !validFPS || (!!active.revision && !packValid)" @click="run('source')">获取源码副本</button><p v-if="output">{{output}}</p>
+<p v-else-if="!validDuration" class="error">时长须在 0.1 至 600 秒之间。</p>
+<button class="primary" :disabled="busy || !validFPS || !validDuration || (!!active.revision && !packValid)" @click="run('render')">渲染导出</button><button :disabled="busy || !validFPS || !validDuration || (!!active.revision && !packValid)" @click="run('source')">获取源码副本</button><p v-if="output">{{output}}</p>
 <div v-if="task" aria-live="polite"><b>{{stateLabel[task.state]}}</b><p>{{task.output||task.detail}}</p></div></article></div></template>
 <style scoped>
 .card-preview { display: grid; place-items: center; }
