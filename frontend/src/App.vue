@@ -9,7 +9,7 @@ import { Dialogs, Events } from '@wailsio/runtime'
 import {
   PanelsTopLeft, History, Settings2, ClipboardCheck, Search as SearchIcon, Star, Plus,
   PanelLeft, ArrowLeft, Grid2x2, CodeXml, Download, RotateCcw, X, Check, SlidersHorizontal,
-  FilePenLine, ChevronDown, CircleAlert, Film, LoaderCircle, ImageOff, FolderOpen
+  FilePenLine, ChevronDown, CircleAlert, LoaderCircle, ImageOff, FolderOpen
 } from 'lucide-vue-next'
 import HistoryView from './HistoryView.vue'
 import SettingsView from './SettingsView.vue'
@@ -30,6 +30,26 @@ const pending = ref<PackReview[]>([])
 const problem = ref(''), loaded = ref(false), reviewing = ref(''), detecting = ref(false)
 const list = ref<HTMLElement>(), backButton = ref<HTMLButtonElement>()
 const broken = ref(new Set<string>())
+// Native lazy loading keeps old iframes alive after scrolling. Only mount visible previews.
+const visibleCards = ref(new Set<string>())
+const cardObserver = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    const id = (entry.target as HTMLElement).dataset.id
+    if (!id || !entry.target.isConnected) continue
+    if (entry.isIntersecting) visibleCards.value.add(id)
+    else visibleCards.value.delete(id)
+  }
+})
+const vCardPreview = {
+  mounted(el: HTMLElement) { cardObserver.observe(el) },
+  beforeUnmount(el: HTMLElement) {
+    cardObserver.unobserve(el)
+    const id = el.dataset.id
+    if (!id) return
+    visibleCards.value.delete(id)
+    if (hovering.value === id) hovering.value = ''
+  }
+}
 const endpoint = computed(() => (checks.value.MCP ?? '').replace(/\/mcp$/, ''))
 const navItems = computed(() => [
   { id:'library', label:'素材库', icon:PanelsTopLeft },
@@ -259,6 +279,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   disposed = true
+  cardObserver.disconnect()
   clearTimeout(pollTimer)
   clearInterval(refreshTimer)
   window.removeEventListener('focus',reloadLibrary)
@@ -312,11 +333,14 @@ onUnmounted(() => {
             <article v-for="item in filtered" :key="item.id" class="tile" :class="{selected:item.id===active?.id}"
               @mouseenter="hovering=item.id" @mouseleave="hovering=''">
               <button class="open-card" @click="openDetail(item,$event)" :aria-label="'查看详情 · '+item.name">
-                <span class="frame" :class="orientation">
-                  <iframe v-if="endpoint && hovering===item.id" sandbox="allow-scripts" tabindex="-1" :title="item.name" :src="packURL(item.id,item.revision || 'builtin')+'?play=1'"></iframe>
-                  <img v-else-if="endpoint && item.previews?.[orientation]?.cover && !broken.has(coverURL(item))" :src="coverURL(item)" alt="" loading="lazy" @error="broken.add(coverURL(item))">
-                  <iframe v-else-if="endpoint && !item.revision" sandbox="allow-scripts" tabindex="-1" loading="lazy" :title="item.name+'封面'" :src="packURL(item.id,'builtin')+'?poster=1'"></iframe>
-                  <span v-else class="placeholder"><Film v-if="endpoint"/><ImageOff v-else/>{{ endpoint?'悬停预览':'暂无预览' }}</span>
+                <span v-card-preview class="frame" :class="orientation" :data-id="item.id">
+                  <span v-if="!endpoint" class="placeholder"><ImageOff/>暂无预览</span>
+                  <template v-else-if="visibleCards.has(item.id)">
+                    <img v-if="hovering!==item.id && item.previews?.[orientation]?.cover && !broken.has(coverURL(item))"
+                      :key="coverURL(item)" :src="coverURL(item)" alt="" @error="broken.add(coverURL(item))">
+                    <iframe v-else sandbox="allow-scripts" tabindex="-1" :title="item.name"
+                      :src="packURL(item.id,item.revision || 'builtin') + (hovering===item.id ? '?play=1' : '?poster=1')"></iframe>
+                  </template>
                   <time>{{ item.duration }} s</time>
                 </span>
                 <span class="tile-info"><b :title="item.name">{{ item.name }}</b><small>{{ item.category }}<template v-if="item.catalogId"> · {{ item.catalogId }}</template></small></span>
