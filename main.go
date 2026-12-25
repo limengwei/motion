@@ -4,6 +4,8 @@ import (
 	"context"
 	"embed"
 	"flag"
+	"fmt"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"log"
@@ -74,7 +76,20 @@ func main() {
 	tray.OnClick(func() { window.Show(); window.Focus() })
 	menu := app.NewMenu()
 	menu.Add("打开素材库").OnClick(func(*application.Context) { window.Show(); window.Focus() })
-	menu.Add("退出 Motion").OnClick(func(*application.Context) { stop(); app.Quit() })
+	menu.Add("退出 Motion").OnClick(func(*application.Context) {
+		if overview, err := studio.RenderQueue(); err == nil && overview.Occupied+overview.Queued > 0 {
+			dialog := app.Dialog.Question().
+				SetTitle("仍有渲染任务未完成").
+				SetMessage(fmt.Sprintf("正在运行 %d 项、排队 %d 项。退出后未完成任务将在下次启动时自动恢复。", overview.Occupied, overview.Queued))
+			dialog.AddButton("查看任务").OnClick(func() { window.Show(); window.Focus(); window.EmitEvent("openHistory") })
+			dialog.AddButton("仍要退出").SetAsDefault().OnClick(func() { stop(); app.Quit() })
+			dialog.AddButton("取消").SetAsCancel()
+			dialog.Show()
+			return
+		}
+		stop()
+		app.Quit()
+	})
 	tray.SetMenu(menu)
 	if err = app.Run(); err != nil {
 		log.Fatal(err)

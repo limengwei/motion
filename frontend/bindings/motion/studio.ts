@@ -9,6 +9,13 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
+/**
+ * AutostartEnabled 读取开机自启状态（桌面 service 方法）。
+ */
+export function AutostartEnabled(): $CancellablePromise<boolean> {
+    return $Call.ByID(594746212);
+}
+
 export function BatchStatus(id: string): $CancellablePromise<$models.Batch> {
     return $Call.ByID(1470677176, id).then(($result: any) => {
         return $$createType0($result);
@@ -95,6 +102,13 @@ export function Search(query: string): $CancellablePromise<$models.Template[]> {
     return $Call.ByID(1978722658, query).then(($result: any) => {
         return $$createType11($result);
     });
+}
+
+/**
+ * SetAutostart 开启或关闭开机自启（桌面 service 方法，注册表为权威来源）。
+ */
+export function SetAutostart(enabled: boolean): $CancellablePromise<void> {
+    return $Call.ByID(972087711, enabled);
 }
 
 export function SetRenderConcurrency(limit: number): $CancellablePromise<void> {

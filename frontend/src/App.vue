@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import {ref,computed,onMounted,onUnmounted} from 'vue'
-import {Search,Environment,Submit,ExportSource,Status,ToggleFavorite} from '../bindings/motion/studio'
+import {Search,Environment,Submit,ExportSource,Status,ToggleFavorite,AutostartEnabled,SetAutostart} from '../bindings/motion/studio'
 import type {Template,Task} from '../bindings/motion/models'
 import HistoryView from './HistoryView.vue'
 import {isActive,stateLabel} from './renderState'
 import PackFields from './PackFields.vue'
 import QueueSettings from './QueueSettings.vue'
 import PreviewControls from './PreviewControls.vue'
-import { Dialogs } from '@wailsio/runtime'
+import { Dialogs,Events } from '@wailsio/runtime'
 import { PendingUpdates, RegisterPack, ReviewUpdate } from '../bindings/motion/studio'
 import type { PackReview } from '../bindings/motion/models'
 import './studio.css'
@@ -130,8 +130,16 @@ async function run(action:'source'|'render'){
   ...(active.value.revision?{params:packParams.value,preset:packPreset.value}:{text:text.value,color:color.value})}
  try{if(action==='source')output.value=await ExportSource(params);else{const job=await Submit(params);clearTimeout(timer);await poll(job.id)}}catch(e){problem.value=String(e)}finally{busy.value=false}
 }
-onMounted(()=>{void refresh();void reloadLibrary();refreshTimer=setInterval(()=>{if(!document.hidden)void reloadLibrary()},4000);window.addEventListener('focus',reloadLibrary)})
-onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEventListener('focus',reloadLibrary)})
+const autostart=ref(false)
+async function toggleAutostart(){
+ try{
+  await SetAutostart(!autostart.value)
+  autostart.value=!autostart.value
+ }catch(e){problem.value=String(e)}
+}
+onMounted(()=>{void refresh();void reloadLibrary();refreshTimer=setInterval(()=>{if(!document.hidden)void reloadLibrary()},4000);window.addEventListener('focus',reloadLibrary);void AutostartEnabled().then(v=>{autostart.value=!!v}).catch(()=>{});offHistory=Events.On('openHistory',()=>{page.value='history'})})
+let offHistory:(()=>void)|undefined
+onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEventListener('focus',reloadLibrary);offHistory?.()})
 </script>
 <template><div class="shell" :class="'preview-'+background"><aside v-if="!navCollapsed" id="navigation"><header><img src="/motion/icon.png" alt=""><b>Motion</b></header>
 <nav><button :class="{chosen:page==='library'}" @click="page='library'">素材库</button><button :class="{chosen:page==='history'}" @click="page='history'">生成记录</button><button :class="{chosen:page==='env'}" @click="page='env';refresh()">运行设置</button></nav>
@@ -150,7 +158,7 @@ onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEv
 </template>
 <template v-else-if="page==='review'"><div class="heading"><h1>更新审批</h1></div><p v-if="!pending.length">没有待审批的更新</p><section v-for="p in pending" :key="p.pending"><h2>{{p.name}}</h2><p>{{p.id}} · 当前 {{p.active.slice(0,8)}} → 待审 {{p.pending.slice(0,8)}}</p><div class="comparison"><figure v-for="version in [{label:'当前版本',rev:p.active},{label:'待审版本',rev:p.pending}]" :key="version.rev"><figcaption>{{version.label}}</figcaption><div class="frame" :class="orientation"><iframe sandbox="allow-scripts" :title="version.label" :src="packURL(p.id,version.rev)+'?play=1'"></iframe></div></figure></div><p style="overflow-wrap:anywhere">{{p.directory}}</p><button @click="review(p,false)">拒绝</button> <button @click="review(p,true)">批准使用此版本</button></section></template>
 <HistoryView v-else-if="page==='history'" :templates="items" @removed="id => { if (task?.id === id) task = undefined }" />
-<template v-else><div class="heading"><h1>运行设置</h1></div><QueueSettings/><div class="heading"><h2>运行环境</h2><button @click="refresh">重新检测</button></div><div class="env" v-for="(value,key) in checks" :key="key"><b>{{key}}</b><code>{{value||'未检测到'}}</code></div>
+<template v-else><div class="heading"><h1>运行设置</h1></div><QueueSettings/><div class="heading"><h2>本机应用</h2></div><div class="env"><b>开机自启</b><label class="fav-toggle"><input type="checkbox" :checked="autostart" @change="toggleAutostart">随 Windows 启动并常驻托盘</label></div><div class="heading"><h2>运行环境</h2><button @click="refresh">重新检测</button></div><div class="env" v-for="(value,key) in checks" :key="key"><b>{{key}}</b><code>{{value||'未检测到'}}</code></div>
 <section v-if="installGuide.length" class="install"><h3>缺少渲染依赖</h3><p>应用不会自动下载或安装依赖。按引导手动安装后点击「重新检测」。</p><div v-for="g in installGuide" :key="g.name" class="install-row"><a :href="g.url" target="_blank" rel="noreferrer">{{g.name}}</a><code>{{g.command}}</code><button @click="copyCommand(g.command)">复制</button><small v-if="g.note">{{g.note}}</small></div></section>
 <p>可用 MOTION_HYPERFRAMES_CLI 和 HYPERFRAMES_BROWSER_PATH 指定已安装工具的路径。</p></template>
 <p role="alert" v-if="problem" class="error">{{problem}}</p>
