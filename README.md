@@ -58,6 +58,7 @@ wails3 dev
 | get_motion_presets | 按名称查询模板自带的风格预设及参数覆盖值 |
 | search_motion | 按关键词、分类、标签或透明度查找素材，按指定画幅返回已就绪的封面和拼图路径 |
 | preview_motion | 按需返回 WebP 图片，可选默认风格、内置预设或临时参数 |
+| preview_motion_video | 按需生成或复用 MP4 动态预览，返回任务 ID 供 get_render_task 查询 |
 | get_motion_source | 生成可编辑的本地工作副本，返回 directory 和 workspaceId |
 | render_workspace | 保存工作副本当前内容并提交渲染，返回任务 ID |
 | render_motion | 提交单项渲染，返回任务 ID |
@@ -102,6 +103,8 @@ wails3 dev
 启动应用、注册素材或批准更新后，后台为每款素材准备横竖两套静态图。素材包可自带封面和拼图，缺图由 HyperFrames 截取关键帧生成。网格默认加载封面，悬停播放 HTML。搜索可传 `orientation`（默认 `landscape`），结果中的 `coverPath` 和 `sheetPath` 为已就绪图片的本机绝对路径。首次生成期间仍可搜索素材。
 
 Agent 可调用 `preview_motion({"id":"data.counter","orientation":"portrait","kind":"sheet"})`，直接读取 MCP 图片。选择 `cover` 返回单帧。传入 `preset` 或参数覆盖值可以查看本次剪辑的实际效果。相同版本、画幅和参数复用静态预览缓存。
+
+需要动态画面时调用 `preview_motion_video({"id":"data.counter"})`，按需生成 1080p、30 fps 的 MP4 预览并返回任务 ID，用 `get_render_task` 获取成品路径。相同版本、画幅和参数直接复用缓存文件，任务与渲染队列共用并发额度。预览存放在数据目录的 `cache/previews-v1/`，超过 512 MiB 时从最旧文件开始清理，仅影响预览缓存，不涉及任何导出成品。
 
 单击素材卡可打开右侧参数面板，双击或选择「打开详情页」可放大预览。素材网格与详情页共用横竖屏和预览底色设置。查看透明边缘时可切换深色、浅色和棋盘格，底色仅用于预览。
 

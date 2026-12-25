@@ -39,6 +39,21 @@ func (p PreviewInput) options() RenderOptions {
 	return RenderOptions{ID: p.ID, RenderDefaults: RenderDefaults{Orientation: p.Orientation, Preset: &p.Preset, Params: p.Params, Text: p.Text, Subtitle: p.Subtitle, Color: p.Color, Value: p.Value}}
 }
 
+// Preview variants are keyed by the preset and merged parameter values.
+func previewVariant(preset string, values map[string]any) (string, error) {
+	if len(values) == 0 && preset == "" {
+		return "default", nil
+	}
+	data, err := json.Marshal(struct {
+		Preset string
+		Values map[string]any
+	}{preset, values})
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(data)), nil
+}
+
 func builtinPreviewRevision() string {
 	sum := sha256.New()
 	for _, name := range []string{"studio/frame.html", "studio/motion.js", "studio/templates.json"} {
@@ -133,17 +148,9 @@ func (s *Studio) ensureStills(ctx context.Context, input PreviewInput, kind stri
 	if err != nil {
 		return StillPaths{}, err
 	}
-	variant := "default"
-	values := packValues(o)
-	if len(values) > 0 || input.Preset != "" {
-		data, err := json.Marshal(struct {
-			Preset string
-			Values map[string]any
-		}{input.Preset, values})
-		if err != nil {
-			return StillPaths{}, err
-		}
-		variant = fmt.Sprintf("%x", sha256.Sum256(data))
+	variant, err := previewVariant(input.Preset, packValues(o))
+	if err != nil {
+		return StillPaths{}, err
 	}
 	paths := s.stillPaths(o.ID, o.revision, o.Orientation, variant)
 	if paths.ready(kind) {

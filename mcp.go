@@ -54,6 +54,7 @@ func (s *Studio) serve(ctx context.Context) error {
 		return map[string][]SearchResult{"items": s.searchMCP(p)}, nil
 	})
 	mcp.AddTool(server, &mcp.Tool{Name: "preview_motion", Description: "获取指定动效的 WebP 封面或六帧拼图，可传预设和临时参数。kind 默认 sheet，可选 cover。"}, s.previewMotion)
+	registerTool(server, "preview_motion_video", "按需生成 MP4 动态预览并返回任务 ID，供 get_render_task 查询。相同版本、画幅和参数复用缓存文件。", s.SubmitVideoPreview)
 	registerTool(server, "get_motion_source", "生成可编辑的源码副本，返回 directory 和持久化的 workspaceId", s.createWorkspace)
 	registerTool(server, "render_workspace", "保存当前工作副本的源码快照并提交异步渲染", s.submitWorkspace)
 	registerTool(server, "render_motion", "提交异步渲染并立即返回任务 ID", func(o RenderOptions) (Task, error) { return s.submit(o, "mcp") })

@@ -73,6 +73,7 @@ type Studio struct {
 	stillSlot       chan struct{}
 	builtinRevision string
 	packMu          sync.RWMutex
+	previewMu       sync.Mutex
 	packs           map[string]installedPack
 	queueMu         sync.Mutex
 	active          map[string]context.CancelFunc
@@ -110,7 +111,7 @@ func openStudio(ctx context.Context, root string) (*Studio, error) {
 		}
 	}
 	if err == nil {
-		_, err = db.Exec("CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,state TEXT NOT NULL,input TEXT NOT NULL,output TEXT NOT NULL DEFAULT '',detail TEXT NOT NULL DEFAULT '',attempts INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS batch_items(batch_id TEXT NOT NULL, position INTEGER NOT NULL, task_id TEXT NOT NULL UNIQUE, PRIMARY KEY(batch_id,position))")
+		_, err = db.Exec("CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,state TEXT NOT NULL,input TEXT NOT NULL,output TEXT NOT NULL DEFAULT '',detail TEXT NOT NULL DEFAULT '',attempts INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS batch_items(batch_id TEXT NOT NULL, position INTEGER NOT NULL, task_id TEXT NOT NULL UNIQUE, PRIMARY KEY(batch_id,position)); CREATE TABLE IF NOT EXISTS preview_cache(key TEXT PRIMARY KEY, task_id TEXT NOT NULL, path TEXT NOT NULL)")
 	}
 	if err == nil {
 		_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS task_history (
