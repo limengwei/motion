@@ -174,6 +174,14 @@ export function ToggleFavorite(id: string): $CancellablePromise<void> {
     return $Call.ByID(3877953278, id);
 }
 
+/**
+ * UpdateTemplateMeta 编辑已注册 v1 素材包的名称、描述、分类和标签并写回 motion.json；
+ * 元数据变更按新版本发布，原版本目录保持不变（桌面 service 方法）。
+ */
+export function UpdateTemplateMeta(id: string, name: string, description: string, category: string, tags: string[]): $CancellablePromise<void> {
+    return $Call.ByID(4086605052, id, name, description, category, tags);
+}
+
 // Private type creation functions
 const $$createType0 = $models.Batch.createFrom;
 const $$createType1 = $models.Task.createFrom;

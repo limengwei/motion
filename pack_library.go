@@ -201,6 +201,96 @@ func (s *Studio) Presets(id string) (map[string]map[string]any, error) {
 func (s *Studio) RegisterPack(directory string) (PackReceipt, error) {
 	return s.importPack(directory, false)
 }
+
+var templateCategories = map[string]bool{"文字": true, "数据": true, "标注": true, "转场": true, "背景": true, "UI": true, "包装": true, "图形": true}
+
+// UpdateTemplateMeta 编辑已注册 v1 素材包的名称、描述、分类和标签并写回 motion.json；
+// 元数据变更按新版本发布，原版本目录保持不变（桌面 service 方法）。
+func (s *Studio) UpdateTemplateMeta(id, name, description, category string, tags []string) error {
+	if strings.TrimSpace(name) == "" || strings.TrimSpace(description) == "" {
+		return errors.New("名称与描述不能为空")
+	}
+	if !templateCategories[category] {
+		return errors.New("分类应为八类之一")
+	}
+	if len(tags) == 0 {
+		return errors.New("至少填写一个标签")
+	}
+	seen := map[string]bool{}
+	for _, tag := range tags {
+		tag = strings.TrimSpace(tag)
+		if tag == "" || seen[tag] {
+			return errors.New("标签须非空且不重复")
+		}
+		seen[tag] = true
+	}
+	s.packMu.Lock()
+	defer s.packMu.Unlock()
+	p, ok := s.packs[id]
+	if !ok {
+		if s.hasBuiltinID(id) {
+			return errors.New("内置样例不支持编辑元数据")
+		}
+		return errors.New("未知动效")
+	}
+	if p.source != packSourceRegistered {
+		return errors.New("索引素材请在磁盘上直接修改 motion.json")
+	}
+	if p.state.Pending != "" {
+		return errors.New("该素材已有待审批的更新，请先处理审批")
+	}
+	if p.manifest.Name == name && p.manifest.Description == description && p.manifest.Category == category && fmt.Sprint(p.manifest.Tags) == fmt.Sprint(tags) {
+		return nil
+	}
+	tmp, err := os.MkdirTemp(s.root, ".meta-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	dest := filepath.Join(tmp, id)
+	if _, err = snapshotPack(p.dir, dest); err != nil {
+		return err
+	}
+	manifestPath := filepath.Join(dest, "motion.json")
+	raw, err := os.ReadFile(manifestPath)
+	if err != nil {
+		return err
+	}
+	var doc map[string]any
+	if err = json.Unmarshal(raw, &doc); err != nil {
+		return err
+	}
+	doc["name"] = name
+	doc["description"] = description
+	doc["category"] = category
+	doc["tags"] = tags
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return err
+	}
+	if err = os.WriteFile(manifestPath, out, 0600); err != nil {
+		return err
+	}
+	m, err := validatePack(dest)
+	if err != nil {
+		return err
+	}
+	rev, err := dirFingerprint(dest)
+	if err != nil {
+		return err
+	}
+	target := s.versionDir(id, rev)
+	if err = os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+		return err
+	}
+	if _, err = os.Stat(target); errors.Is(err, os.ErrNotExist) {
+		err = os.Rename(dest, target)
+	}
+	if err != nil {
+		return err
+	}
+	return s.savePack(m, packState{Active: rev})
+}
 func (s *Studio) importPack(dir string, update bool) (PackReceipt, error) {
 	var result PackReceipt
 	if !filepath.IsAbs(dir) {

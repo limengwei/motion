@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {ref,computed,onMounted,onUnmounted} from 'vue'
-import {Search,Environment,Submit,ExportSource,Status,ToggleFavorite,AutostartEnabled,SetAutostart,ProbeRender,GetScanRoot,SetScanRoot} from '../bindings/motion/studio'
+import {Search,Environment,Submit,ExportSource,Status,ToggleFavorite,AutostartEnabled,SetAutostart,ProbeRender,GetScanRoot,SetScanRoot,UpdateTemplateMeta} from '../bindings/motion/studio'
 import type {ScanReport,Template,Task} from '../bindings/motion/models'
 import HistoryView from './HistoryView.vue'
 import {isActive,stateLabel} from './renderState'
@@ -53,6 +53,18 @@ async function toggleFav(item:Template){
   if(active.value?.id===item.id)active.value={...active.value,favorite:item.favorite}
  }catch(e){problem.value=String(e)}
 }
+const metaDrafts=new Map<string,{name:string,description:string,category:string,tags:string}>()
+const meta=ref({name:'',description:'',category:'',tags:''})
+function syncMeta(item:Template){meta.value=metaDrafts.get(item.revision??'')??{name:item.name,description:item.description??'',category:item.category,tags:(item.tags??[]).join('，')}}
+async function saveMeta(){
+ if(!active.value)return
+ try{
+  await UpdateTemplateMeta(active.value.id,meta.value.name.trim(),meta.value.description.trim(),meta.value.category,meta.value.tags.split(/[,，]/).map(t=>t.trim()).filter(Boolean))
+  problem.value='';await reloadLibrary()
+  const fresh=items.value.find(x=>x.id===active.value!.id)
+  if(fresh){select(fresh);metaDrafts.delete(fresh.revision??'');syncMeta(fresh)}
+ }catch(e){problem.value=String(e)}
+}
 async function reloadLibrary(){
  if(loading)return
  loading=true
@@ -83,6 +95,7 @@ function select(item:Template){
  format.value=item.transparent?'webm':'mp4'
  duration.value='';policy.value=''
  active.value=item;text.value=drafts.get(item.id)?.text??item.text;color.value=drafts.get(item.id)?.color??item.color;output.value=''
+ syncMeta(item)
 }
 function openDetail(item:Template){
  select(item)
@@ -190,7 +203,8 @@ onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEv
 <p role="alert" v-if="problem" class="error">{{problem}}</p>
 </main><article v-if="active && (page==='library'||page==='detail')"><div class="heading"><h2>{{page==='detail'?'素材参数':active.name}}</h2><button v-if="page==='library'" aria-label="关闭详情" @click="closePanel">×</button></div>
 <template v-if="page==='library'"><div class="frame" :class="orientation"><iframe sandbox="allow-scripts" :title="active.name" :src="preview(active,true,true)"></iframe></div><p>{{active.description}}</p><button @click="openDetail(active)">打开详情页</button></template>
-<PackFields v-if="active.revision" :key="active.revision" :id="active.id" :revision="active.revision" :values="packParams" :preset="packPreset" @preset="selectPreset" @edit="editPack" @valid="packValid=$event" /><label v-else-if="active.text">文案<input v-model="text"></label><label v-if="!active.revision">主题色<input v-model="color" type="color"></label><label>导出格式<select v-model="format"><option>webm</option><option>mov</option><option>mp4</option></select></label>
+<PackFields v-if="active.revision" :key="active.revision" :id="active.id" :revision="active.revision" :values="packParams" :preset="packPreset" @preset="selectPreset" @edit="editPack" @valid="packValid=$event" /><label v-else-if="active.text">文案<input v-model="text"></label><label v-if="!active.revision">主题色<input v-model="color" type="color"></label>
+<details v-if="active.revision" class="meta-edit"><summary>编辑信息</summary><label>名称<input v-model="meta.name"></label><label>描述<textarea v-model="meta.description" rows="3"></textarea></label><label>分类<select v-model="meta.category"><option v-for="c in ['文字','数据','标注','转场','背景','UI','包装','图形']" :key="c" :value="c">{{c}}</option></select></label><label>标签（逗号分隔）<input v-model="meta.tags"></label><button @click="saveMeta">保存信息</button><small>保存后作为新版本写回库内 motion.json，原版本保留为历史。</small></details><label>导出格式<select v-model="format"><option>webm</option><option>mov</option><option>mp4</option></select></label>
 <label>分辨率<select v-model="resolution"><option value="1080p">1080p</option><option value="4k">4K</option></select></label>
 <label>时长 (秒)<input type="number" v-model.number="duration" :min="durationRange?.[0] ?? 0.1" :max="durationRange?.[1] ?? 600" step="0.1" :placeholder="String(active.duration)" :aria-invalid="!validDuration"></label>
 <label v-if="policyOptions.length">时长策略<select v-model="policy"><option v-for="opt in policyOptions" :key="opt.value" :value="opt.value">{{opt.label}}</option></select></label>
@@ -220,4 +234,8 @@ onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEv
 .card section span:not(.star) { margin-left: auto; }
 .fav-toggle { display: inline-flex; align-items: center; gap: 4px; color: #aab7c0; font-size: 12px; }
 .probe-status { color: #bac4cb; word-break: break-all; }
+.meta-edit { border: 1px solid #343a42; border-radius: 7px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.meta-edit summary { cursor: pointer; color: #aab7c0; }
+.meta-edit small { color: #839198; }
+.meta-edit textarea { font: inherit; resize: vertical; }
 </style>
