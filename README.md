@@ -72,6 +72,10 @@ wails3 dev
 
 示例输入为 `{"id":"data.counter","value":9999,"format":"webm","orientation":"landscape"}`。任务记录与输出默认位于用户配置目录下的 Motion 文件夹，启动参数 `-data` 可指定目录。
 
+### 转场推荐切点
+
+转场模板按总时长比例声明完全遮挡区间与推荐切点（内置双扇门转场为 0.43–0.57，推荐 0.5；v1 素材包见 `get_motion_manifest` 返回的 `cut`）。渲染任务按实际时长和帧率换算，`get_render_task`、`get_render_batch` 及提交结果对转场任务附带 `cut` 字段：`atFrame`/`atSecond` 为推荐切换帧号（第 0 帧起算，秒数等于帧号除以帧率），`fromFrame`/`toFrame` 为连续完全遮挡的帧区间（含首尾帧），`covered` 为 false 表示该时长和帧率下没有完全遮挡帧，请勿依赖切点。修改过源码的工作副本渲染不带切点。
+
 ### 使用素材包内的风格预设
 
 对于 v1 素材包，可以先调用 `get_motion_presets({"id":"<模板 ID>"})` 选择作者提供的预设，再在获取源码或提交渲染时传入 `preset` 名称。例如 `{"id":"<模板 ID>","preset":"warm","params":{"text":"年度增长"}}`。批量渲染可在 `defaults.preset` 指定公共预设，单项传 `"preset":""` 可恢复模板默认风格。桌面详情页支持切换预设和恢复默认参数。

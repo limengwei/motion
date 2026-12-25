@@ -37,7 +37,8 @@ func (s *Studio) videoPreviewDir(id, revision, orientation string) string {
 func (s *Studio) SubmitVideoPreview(p VideoPreviewInput) (Task, error) {
 	o := p.options()
 	o.Format = "mp4"
-	if _, err := s.resolve(&o); err != nil {
+	t, err := s.resolve(&o)
+	if err != nil {
 		return Task{}, err
 	}
 	revision := o.revision
@@ -67,7 +68,12 @@ func (s *Studio) SubmitVideoPreview(p VideoPreviewInput) (Task, error) {
 	dir := s.videoPreviewDir(o.ID, revision, o.Orientation)
 	o.OutputDir = dir
 	id := uuid.NewString()
-	input, err := json.Marshal(queuedRender{RenderOptions: o, Revision: o.revision})
+	var cut *TaskCut
+	if t.Cut != nil {
+		c := computeTaskCut(*t.Cut, o.Duration, o.FPS)
+		cut = &c
+	}
+	input, err := json.Marshal(queuedRender{RenderOptions: o, Revision: o.revision, Cut: cut})
 	if err != nil {
 		return Task{}, err
 	}

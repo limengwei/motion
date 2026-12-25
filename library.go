@@ -33,6 +33,7 @@ type Template struct {
 	Revision    string                `json:"revision,omitempty"`
 	Tags        []string              `json:"tags,omitempty"`
 	CatalogID   string                `json:"catalogId,omitempty"`
+	Cut         *CutSpec              `json:"cut,omitempty"`
 	ID          string                `json:"id"`
 	Name        string                `json:"name"`
 	Category    string                `json:"category"`
@@ -42,6 +43,17 @@ type Template struct {
 	Text        string                `json:"text"`
 	Subtitle    string                `json:"subtitle,omitempty"`
 	Value       float64               `json:"value,omitempty"`
+}
+
+// 转场以总时长的比例声明完全遮挡区间与推荐切点，实际帧数按任务时长和帧率换算。
+type CutSpec struct {
+	At   float64 `json:"at"`
+	From float64 `json:"from"`
+	To   float64 `json:"to"`
+}
+
+var builtinCuts = map[string]CutSpec{
+	"transition.shutters": {At: 0.5, From: 0.43, To: 0.57},
 }
 type RenderOptions struct {
 	revision string
@@ -63,10 +75,11 @@ type RenderDefaults struct {
 	Subtitle    *string        `json:"subtitle,omitempty"`
 }
 type Task struct {
-	ID     string `json:"id"`
-	State  string `json:"state"`
-	Output string `json:"output"`
-	Detail string `json:"detail"`
+	ID     string   `json:"id"`
+	State  string   `json:"state"`
+	Output string   `json:"output"`
+	Detail string   `json:"detail"`
+	Cut    *TaskCut `json:"cut,omitempty"`
 }
 type Studio struct {
 	stillWake       chan struct{}
@@ -108,6 +121,9 @@ func openStudio(ctx context.Context, root string) (*Studio, error) {
 		for i := range s.items {
 			s.items[i].Transparent = true
 			s.items[i].CatalogID = builtinSlots[s.items[i].ID]
+			if cut, ok := builtinCuts[s.items[i].ID]; ok {
+				s.items[i].Cut = &cut
+			}
 		}
 	}
 	if err == nil {
@@ -370,7 +386,11 @@ func gsapAsset() ([]byte, error) {
 	return assets.ReadFile("frontend/dist/motion/data.counter/landscape/gsap.min.js")
 }
 func asTemplate(m pack.Manifest, revision string) Template {
-	return Template{Transparent: m.Transparent, Loop: m.Loop, ID: m.ID, Name: m.Name, Category: m.Category, Duration: m.Duration, Description: m.Description, Tags: m.Tags, CatalogID: m.CatalogID, Revision: revision}
+	t := Template{Transparent: m.Transparent, Loop: m.Loop, ID: m.ID, Name: m.Name, Category: m.Category, Duration: m.Duration, Description: m.Description, Tags: m.Tags, CatalogID: m.CatalogID, Revision: revision}
+	if m.Cut != nil {
+		t.Cut = &CutSpec{At: m.Cut.At, From: m.Cut.From, To: m.Cut.To}
+	}
+	return t
 }
 func packValues(o RenderOptions) map[string]any {
 	values := map[string]any{}

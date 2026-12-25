@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +20,31 @@ type queuedRender struct {
 	RenderOptions
 	Revision    string `json:"_revision,omitempty"`
 	WorkspaceID string `json:"_workspaceId,omitempty"`
+	Cut         *TaskCut `json:"_cut,omitempty"`
+}
+
+// TaskCut 按任务时长与帧率换算转场的推荐切点和连续完全遮挡的帧区间（含首尾帧，第 0 帧起算）。
+type TaskCut struct {
+	AtFrame   int     `json:"atFrame"`
+	AtSecond  float64 `json:"atSecond"`
+	FromFrame int     `json:"fromFrame"`
+	ToFrame   int     `json:"toFrame"`
+	Covered   bool    `json:"covered"`
+}
+
+func computeTaskCut(c CutSpec, duration float64, fps int) TaskCut {
+	total := duration * float64(fps)
+	from := int(math.Ceil(c.From * total))
+	to := int(math.Floor(c.To * total))
+	at := int(math.Round(c.At * total))
+	if from <= to {
+		if at < from {
+			at = from
+		} else if at > to {
+			at = to
+		}
+	}
+	return TaskCut{AtFrame: at, AtSecond: float64(at) / float64(fps), FromFrame: from, ToFrame: to, Covered: from <= to}
 }
 type pendingTask struct {
 	id    string
@@ -126,13 +152,18 @@ func (s *Studio) enqueue(input BatchInput, group bool, origin string) (Batch, er
 	var reasons []string
 	for i, item := range input.Tasks {
 		o := inherit(item, input.Defaults)
-		_, err := s.resolve(&o)
+		t, err := s.resolve(&o)
 		if err == nil && o.OutputDir != "" {
 			err = checkOutputDirectory(o.OutputDir)
 		}
 		if err == nil {
 			jobs[i].id = uuid.NewString()
-			jobs[i].input, err = json.Marshal(queuedRender{RenderOptions: o, Revision: o.revision})
+			var cut *TaskCut
+			if t.Cut != nil {
+				c := computeTaskCut(*t.Cut, o.Duration, o.FPS)
+				cut = &c
+			}
+			jobs[i].input, err = json.Marshal(queuedRender{RenderOptions: o, Revision: o.revision, Cut: cut})
 		}
 		if err != nil {
 			reasons = append(reasons, fmt.Sprintf("tasks[%d] (%s): %v", i, item.ID, err))
@@ -158,6 +189,7 @@ func (s *Studio) queuePrepared(jobs []pendingTask, group bool, origin string) (B
 	defer tx.Rollback()
 	for i, job := range jobs {
 		task := Task{ID: job.id, State: "queued"}
+		attachTaskCut(&task, string(job.input))
 		if _, err = tx.Exec("INSERT INTO tasks(id,state,input) VALUES(?,'queued',?)", task.ID, string(job.input)); err != nil {
 			return Batch{}, err
 		}
@@ -197,7 +229,7 @@ func (s *Studio) notify() {
 	}
 }
 func (s *Studio) BatchStatus(id string) (Batch, error) {
-	rows, err := s.db.Query("SELECT id,state,output,detail FROM tasks JOIN batch_items ON id=task_id WHERE batch_id=? ORDER BY position", id)
+	rows, err := s.db.Query("SELECT id,state,output,detail,input FROM tasks JOIN batch_items ON id=task_id WHERE batch_id=? ORDER BY position", id)
 	if err != nil {
 		return Batch{}, err
 	}
@@ -205,9 +237,11 @@ func (s *Studio) BatchStatus(id string) (Batch, error) {
 	b := Batch{ID: id, Counts: map[string]int{}}
 	for rows.Next() {
 		var t Task
-		if err = rows.Scan(&t.ID, &t.State, &t.Output, &t.Detail); err != nil {
+		var raw string
+		if err = rows.Scan(&t.ID, &t.State, &t.Output, &t.Detail, &raw); err != nil {
 			return Batch{}, err
 		}
+		attachTaskCut(&t, raw)
 		b.Tasks = append(b.Tasks, t)
 		b.Counts[t.State]++
 	}
@@ -221,8 +255,19 @@ func (s *Studio) BatchStatus(id string) (Batch, error) {
 }
 func (s *Studio) Status(id string) (Task, error) {
 	var t Task
-	err := s.db.QueryRow("SELECT id,state,output,detail FROM tasks WHERE id=?", id).Scan(&t.ID, &t.State, &t.Output, &t.Detail)
+	var raw string
+	err := s.db.QueryRow("SELECT id,state,output,detail,input FROM tasks WHERE id=?", id).Scan(&t.ID, &t.State, &t.Output, &t.Detail, &raw)
+	if err == nil {
+		attachTaskCut(&t, raw)
+	}
 	return t, err
+}
+
+func attachTaskCut(t *Task, raw string) {
+	var input queuedRender
+	if json.Unmarshal([]byte(raw), &input) == nil {
+		t.Cut = input.Cut
+	}
 }
 func (s *Studio) cancelTasks(where string, id string) error {
 	s.queueMu.Lock()

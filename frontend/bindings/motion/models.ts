@@ -89,6 +89,21 @@ export interface Task {
     "state": string;
     "output": string;
     "detail": string;
+    "cut"?: TaskCut | null;
+}
+
+export interface TaskCut {
+    "atFrame": number;
+    "atSecond": number;
+    "fromFrame": number;
+    "toFrame": number;
+    "covered": boolean;
+}
+
+export interface CutSpec {
+    "at": number;
+    "from": number;
+    "to": number;
 }
 
 export interface Template {
@@ -98,6 +113,7 @@ export interface Template {
     "revision"?: string;
     "tags"?: string[] | null;
     "catalogId"?: string;
+    "cut"?: CutSpec | null;
     "id": string;
     "name": string;
     "category": string;
