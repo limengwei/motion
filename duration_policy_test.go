@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -139,5 +140,42 @@ func TestDurationPolicyReachesWorkspaceAndBlocksPack(t *testing.T) {
 	merged := inherit(RenderOptions{ID: "data.counter"}, defaults)
 	if merged.DurationPolicy != "loop" {
 		t.Fatalf("policy inheritance: %+v", merged)
+	}
+}
+
+func TestSeekExportTimeline(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("Node is needed to run the GSAP timeline")
+	}
+	if _, err := os.Stat("frontend/node_modules/gsap"); err != nil {
+		t.Skip("install frontend dependencies for GSAP")
+	}
+	for _, policy := range []string{"scale", "loop", "fixed", "hold"} {
+		t.Run(policy, func(t *testing.T) {
+			script := timingScript(3, &[3]float64{.25, .5, .25}, RenderOptions{RenderDefaults: RenderDefaults{Duration: 6, DurationPolicy: policy}})
+			script = strings.NewReplacer("<script>", "", "</script>", "").Replace(script)
+			cmd := exec.Command("node", "-e", `
+const {gsap}=require('./frontend/node_modules/gsap')
+const obj={progress:0}
+let drawn=0
+const tl=gsap.timeline({paused:true}).to(obj,{progress:1,duration:6,ease:'none',onUpdate(){drawn=obj.progress}})
+global.window={__timelines:{motion:tl}}
+`+script+`
+const expected={
+  scale:[0,1/6,.5,2/3,1,1/3],
+  loop:[0,1/3,0,1/3,0,2/3],
+  fixed:[0,1/3,1,1,1,2/3],
+  hold:[0,.25+.25/9,.5,.5+1/9,1,.25+1.25/9]
+}[process.argv[1]]
+const timeline=window.__timelines.motion
+for(const [i,seconds] of [0,1,3,4,6,2].entries()){
+  timeline.time(seconds,false)
+  if(Math.abs(drawn-expected[i])>1e-5)throw Error(seconds+'s: '+drawn+' != '+expected[i])
+}
+gsap.ticker.sleep()`, policy)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+		})
 	}
 }

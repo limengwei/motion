@@ -1,18 +1,51 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
-// 预览页注入的控制器：宿主通过 postMessage 发送 pause/play/replay 控制时间线。
-const previewControlScript = `<script>addEventListener('message',function(e){var t=window.__timelines&&window.__timelines.motion;if(!t)return;if(e.data==='pause')t.pause();else if(e.data==='play')t.play();else if(e.data==='replay')t.restart();});</script>`
+//go:embed studio/preview-controls.js
+var previewControls string
+
+func previewTiming(r *http.Request, t Template) (RenderOptions, error) {
+	q := r.URL.Query()
+	o := RenderOptions{revision: t.Revision, RenderDefaults: RenderDefaults{Duration: t.Duration, DurationPolicy: q.Get("policy")}}
+	if q.Has("duration") {
+		d, err := strconv.ParseFloat(q.Get("duration"), 64)
+		if err != nil || math.IsNaN(d) || d <= 0 || d > 600 {
+			return o, errors.New("无效预览时长")
+		}
+		o.Duration = d
+	}
+	return o, validateTiming(t, &o)
+}
+
+func timedPreview(html string, t Template, o RenderOptions) string {
+	phases := t.Phases
+	if t.DurationPolicy != nil {
+		phases = t.DurationPolicy.Phases
+	}
+	if script := timingScript(t.Duration, phases, o); script != "" {
+		if i := strings.LastIndex(strings.ToLower(html), "</body>"); i >= 0 {
+			html = html[:i] + script + html[i:]
+		} else {
+			html += script
+		}
+	}
+	return injectPreviewControls(html)
+}
 
 func injectPreviewControls(html string) string {
+	previewControlScript := "<script>" + previewControls + "</script>"
 	lower := strings.ToLower(html)
 	if i := strings.Index(lower, "</head>"); i >= 0 {
 		return html[:i] + previewControlScript + html[i:]
@@ -39,7 +72,13 @@ func (s *Studio) serveBuiltinPreview(w http.ResponseWriter, r *http.Request, id,
 	switch name {
 	case "index.html":
 		// phases 与 durationPolicy 是编排元数据，不属于渲染参数，注入页面时剔除。
+		o, err := previewTiming(r, *template)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
 		stripped := *template
+		stripped.Duration = o.Duration
 		stripped.Phases = nil
 		stripped.DurationPolicy = nil
 		params, err := json.Marshal(&stripped)
@@ -56,9 +95,9 @@ func (s *Studio) serveBuiltinPreview(w http.ResponseWriter, r *http.Request, id,
 		if orientation == "portrait" {
 			width, height = height, width
 		}
-		html := strings.NewReplacer("__W__", fmt.Sprint(width), "__H__", fmt.Sprint(height), "__D__", fmt.Sprint(template.Duration), "__PARAMS__", string(params)).Replace(string(raw))
+		html := strings.NewReplacer("__W__", fmt.Sprint(width), "__H__", fmt.Sprint(height), "__D__", fmt.Sprint(o.Duration), "__PARAMS__", string(params)).Replace(string(raw))
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		io.WriteString(w, injectPreviewControls(html))
+		io.WriteString(w, timedPreview(html, *template, o))
 	case "motion.js":
 		data, err := source.ReadFile("studio/motion.js")
 		if err != nil {

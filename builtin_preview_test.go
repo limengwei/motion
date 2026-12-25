@@ -19,6 +19,46 @@ func TestInjectPreviewControls(t *testing.T) {
 	}
 }
 
+func TestPreviewExportTiming(t *testing.T) {
+	s, err := openStudio(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.db.Close()
+	id := registerPolicyPack(t, s, "data.preview-time", "D19", map[string]any{
+		"allowed": []string{"scale", "loop", "hold"}, "range": []float64{1, 30}, "phases": []float64{0.2, 0.6, 0.2},
+	})
+	p, _ := s.installed(id)
+	for _, tc := range []struct {
+		path, query string
+		status      int
+		contains    []string
+	}{
+		{"data.counter/builtin", "duration=6&policy=loop", 200, []string{`data-duration="6"`, `"duration":6`, `"native":3`, `"policy":"loop"`}},
+		{"data.counter/builtin", "duration=NaN", 400, nil},
+		{"data.counter/builtin", "duration=601", 400, nil},
+		{"data.counter/builtin", "duration=-1", 400, nil},
+		{"data.counter/builtin", "policy=invalid", 400, nil},
+		{id + "/" + p.state.Active, "duration=6&policy=hold", 200, []string{`data-duration="6"`, `"policy":"hold"`, `"phases":[0.2,0.6,0.2]`}},
+		{id + "/" + p.state.Active, "duration=31", 400, nil},
+		{id + "/" + p.state.Active, "duration=3&policy=fixed", 400, nil},
+	} {
+		w := httptest.NewRecorder()
+		s.previewPack(w, httptest.NewRequest(http.MethodGet, "/preview/"+tc.path+"/landscape/index.html?player=1&"+tc.query, nil))
+		if w.Code != tc.status {
+			t.Errorf("%s %s: status %d", tc.path, tc.query, w.Code)
+			continue
+		}
+		if tc.status == 200 {
+			for _, part := range append(tc.contains, "motion:ready", "motion:control", "motion:time", "timeline.time(position, false)") {
+				if !strings.Contains(w.Body.String(), part) {
+					t.Errorf("%s missing %s", tc.query, part)
+				}
+			}
+		}
+	}
+}
+
 func TestServeBuiltinPreview(t *testing.T) {
 	ctx := context.Background()
 	s, err := openStudio(ctx, t.TempDir())

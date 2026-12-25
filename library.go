@@ -38,21 +38,21 @@ type Template struct {
 	CatalogID   string                `json:"catalogId,omitempty"`
 	Cut         *CutSpec              `json:"cut,omitempty"`
 	// Favorite 标记用户收藏；按模板 ID 稳定标识，不随包版本变化。
-	Favorite    bool                  `json:"favorite"`
+	Favorite bool `json:"favorite"`
 	// Phases 是时间相位（入场、停留、退场占原生时长的比例），供 hold 策略与分段调整使用。
-	Phases      *[3]float64           `json:"phases,omitempty"`
+	Phases *[3]float64 `json:"phases,omitempty"`
 	// DurationPolicy 声明素材包支持的时长策略与范围；内置模板缺省支持全部策略，不填。
 	DurationPolicy *pack.DurationPolicySpec `json:"durationPolicy,omitempty"`
-	ID          string                `json:"id"`
-	Name        string                `json:"name"`
-	Category    string                `json:"category"`
-	Description string                `json:"description"`
-	Duration    float64               `json:"duration"`
-	Color       string                `json:"color"`
-	Text        string                `json:"text"`
-	Subtitle    string                `json:"subtitle,omitempty"`
-	Value       float64               `json:"value,omitempty"`
-	Image       string                `json:"image,omitempty"`
+	ID             string                   `json:"id"`
+	Name           string                   `json:"name"`
+	Category       string                   `json:"category"`
+	Description    string                   `json:"description"`
+	Duration       float64                  `json:"duration"`
+	Color          string                   `json:"color"`
+	Text           string                   `json:"text"`
+	Subtitle       string                   `json:"subtitle,omitempty"`
+	Value          float64                  `json:"value,omitempty"`
+	Image          string                   `json:"image,omitempty"`
 
 	// NativeDuration 是模板声明的默认时长，供时长策略换算原生节奏。
 	NativeDuration float64 `json:"-"`
@@ -331,12 +331,21 @@ func (s *Studio) resolve(o *RenderOptions) (Template, error) {
 		}
 		t.Image = *o.Image
 	}
+	if err := validateTiming(t, o); err != nil {
+		return t, err
+	}
+	t.NativeDuration = t.Duration
+	t.Duration = o.Duration
+	return t, nil
+}
+
+func validateTiming(t Template, o *RenderOptions) error {
 	if o.DurationPolicy != "" || o.Segments != nil {
 		allowed, phases, durationRange := []string{"scale", "fixed", "loop", "hold"}, t.Phases, (*[2]float64)(nil)
 		if o.revision != "" {
 			spec := t.DurationPolicy
 			if spec == nil || len(spec.Allowed) == 0 {
-				return t, errors.New("素材包暂不支持时长策略")
+				return errors.New("素材包暂不支持时长策略")
 			}
 			allowed, phases, durationRange = spec.Allowed, spec.Phases, spec.Range
 			if o.DurationPolicy == "" {
@@ -347,29 +356,27 @@ func (s *Studio) resolve(o *RenderOptions) (Template, error) {
 			o.DurationPolicy = "hold"
 		}
 		if !slices.Contains(allowed, o.DurationPolicy) {
-			return t, fmt.Errorf("durationPolicy 应为 %s 之一", strings.Join(allowed, "、"))
+			return fmt.Errorf("durationPolicy 应为 %s 之一", strings.Join(allowed, "、"))
 		}
 		if durationRange != nil && (o.Duration < durationRange[0] || o.Duration > durationRange[1]) {
-			return t, fmt.Errorf("duration 应在 [%g,%g] 秒内", durationRange[0], durationRange[1])
+			return fmt.Errorf("duration 应在 [%g,%g] 秒内", durationRange[0], durationRange[1])
 		}
 		if o.Segments != nil && o.DurationPolicy != "hold" {
-			return t, errors.New("segments 仅适用于 hold 策略")
+			return errors.New("segments 仅适用于 hold 策略")
 		}
 		if o.DurationPolicy == "hold" {
 			if phases == nil {
-				return t, errors.New("该模板不支持 hold 策略")
+				return errors.New("该模板不支持 hold 策略")
 			}
 			if o.Segments != nil {
 				s := *o.Segments
 				if s.Enter < 0 || s.Hold < 0 || s.Exit < 0 || math.Abs(s.Enter+s.Hold+s.Exit-o.Duration) > 1e-9 {
-					return t, errors.New("segments 三段之和应等于总时长且各项非负")
+					return errors.New("segments 三段之和应等于总时长且各项非负")
 				}
 			}
 		}
 	}
-	t.NativeDuration = t.Duration
-	t.Duration = o.Duration
-	return t, nil
+	return nil
 }
 
 var imageExtensions = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".webp": true}
@@ -436,6 +443,7 @@ func embedInputImages(dir string, values map[string]any) error {
 	}
 	return nil
 }
+
 // timingScript 在页面注入时长策略配置与适配器（内置样例与 v1 素材包通用）：
 // scale 等比（默认）、fixed 固定原生节奏、loop 循环填充、hold 调整停留或按分段重排节奏。
 func timingScript(native float64, phases *[3]float64, o RenderOptions) string {
@@ -468,8 +476,19 @@ const builtinTimingAdapter = `<script>(function(){
 var c=window.__MOTION_TIMING__;if(!c)return;
 var tl=window.__timelines&&window.__timelines.motion;if(!tl)return;
 if(c.policy==='fixed'||c.policy==='loop'){
-tl.timeScale(c.duration/c.native);
-if(c.policy==='loop')tl.repeat(-1);
+// The renderer seeks the root by absolute seconds, ignoring its playback rate.
+// Map each export time back to the original animation, including canvas callbacks.
+tl.pause(0).repeat(0);
+var clock={
+  get seconds(){return 0},
+  set seconds(t){
+    var local=c.policy==='loop'?t%c.native:Math.min(t,c.native);
+    tl.time(local*c.duration/c.native,false);
+  }
+};
+window.__timelines.motion=gsap.timeline({paused:true}).to(clock,{
+  seconds:c.duration,duration:c.duration,ease:'none'
+});
 return;
 }
 var p=c.phases;if(!p)return;
@@ -479,11 +498,12 @@ if(c.duration-e-x<0)return;
 var pe=p[0],px=1-p[2],a=e/c.duration,b=1-x/c.duration;
 var tw=tl.getChildren(false,true,true)[0];
 if(!tw)return;
-tw.ease(function(t){
+tw.vars.ease=function(t){
 if(t<a)return pe*(a?t/a:0);
 if(t>=b)return px+(1-px)*((t-b)/(1-b||1));
 return pe+(px-pe)*((t-a)/((b-a)||1));
-});
+};
+tw.invalidate();
 })();</script>`
 
 func (s *Studio) ExportSource(o RenderOptions) (string, error) {

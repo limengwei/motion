@@ -64,13 +64,19 @@ func (s *Studio) previewPack(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		html, err := pack.HTML(dir, p.manifest, parts[2], "1080p", r.URL.Query().Get("preset"), params, 0)
+		t := asTemplate(p.manifest, rev)
+		o, err := previewTiming(r, t)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		html, err := pack.HTML(dir, p.manifest, parts[2], "1080p", r.URL.Query().Get("preset"), params, o.Duration)
 		if err != nil {
 			http.Error(w, err.Error(), 400)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		io.WriteString(w, injectPreviewControls(html))
+		io.WriteString(w, timedPreview(html, t, o))
 	case "gsap.min.js":
 		data, err := gsapAsset()
 		if err != nil {
