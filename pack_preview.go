@@ -22,6 +22,10 @@ func (s *Studio) previewPack(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if parts[1] == "builtin" {
+		s.serveBuiltinPreview(w, r, parts[0], parts[2], parts[3])
+		return
+	}
 	p, ok := s.installed(parts[0])
 	if !ok {
 		http.NotFound(w, r)
@@ -63,7 +67,7 @@ func (s *Studio) previewPack(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		io.WriteString(w, html)
+		io.WriteString(w, injectPreviewControls(html))
 	case "gsap.min.js":
 		data, err := gsapAsset()
 		if err != nil {

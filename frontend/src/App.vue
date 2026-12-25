@@ -75,8 +75,10 @@ function preview(item:Template,play:boolean,editing=false){
   return packURL(item.id,item.revision)+'?'+q
  }
  if(editing){q.set('text',text.value);q.set('color',color.value)}
- return '/motion/'+item.id+'/'+orientation.value+'/index.html?'+q
+ return (checks.value.MCP??'').replace(/\/mcp$/,'')+'/preview/'+item.id+'/builtin/'+orientation.value+'/index.html?'+q
 }
+const detailFrame=ref<HTMLIFrameElement>()
+function control(cmd:'pause'|'play'|'replay'){detailFrame.value?.contentWindow?.postMessage(cmd,'*')}
 async function refresh(){try{checks.value=await Environment()??{}}catch(e){problem.value=String(e)}}
 let timer:ReturnType<typeof setTimeout>
 async function poll(id:string){try{task.value=await Status(id);if(isActive(task.value.state))timer=setTimeout(()=>poll(id),700)}catch(e){problem.value=String(e)}}
@@ -100,8 +102,8 @@ onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEv
 <p v-if="!filtered.length">没有匹配的动效</p></template>
 <template v-else-if="page==='detail' && active">
   <div class="heading"><h1>{{active.name}}</h1><button @click="page='library'">返回素材库</button></div>
-  <div class="toolbar"><span>{{ active.category }} · {{ active.duration }} s</span><PreviewControls v-model:orientation="orientation" v-model:background="background" /></div>
-  <div class="frame detail-preview" :class="orientation"><iframe sandbox="allow-scripts" :title="active.name" :src="preview(active,true,true)"></iframe></div>
+  <div class="toolbar"><span>{{ active.category }} · {{ active.duration }} s</span><PreviewControls v-model:orientation="orientation" v-model:background="background" /><span class="spacer"></span><button @click="control('pause')">暂停</button><button @click="control('play')">播放</button><button @click="control('replay')">重播</button></div>
+  <div class="frame detail-preview" :class="orientation"><iframe ref="detailFrame" sandbox="allow-scripts" :title="active.name" :src="preview(active,true,true)"></iframe></div>
   <p>{{active.description}}</p>
 </template>
 <template v-else-if="page==='review'"><div class="heading"><h1>更新审批</h1></div><p v-if="!pending.length">没有待审批的更新</p><section v-for="p in pending" :key="p.pending"><h2>{{p.name}}</h2><p>{{p.id}} · 当前 {{p.active.slice(0,8)}} → 待审 {{p.pending.slice(0,8)}}</p><div class="comparison"><figure v-for="version in [{label:'当前版本',rev:p.active},{label:'待审版本',rev:p.pending}]" :key="version.rev"><figcaption>{{version.label}}</figcaption><div class="frame" :class="orientation"><iframe sandbox="allow-scripts" :title="version.label" :src="packURL(p.id,version.rev)+'?play=1'"></iframe></div></figure></div><p style="overflow-wrap:anywhere">{{p.directory}}</p><button @click="review(p,false)">拒绝</button> <button @click="review(p,true)">批准使用此版本</button></section></template>
@@ -126,6 +128,7 @@ onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEv
 .preview-light .frame { background: #f3f4f5; }
 .preview-checker .frame { background: repeating-conic-gradient(#343b42 0% 25%, #282e34 0% 50%) 0 0 / 20px 20px; }
 .detail-preview { width: min(100%, calc(72vh * 16 / 9)); margin-inline: auto; }
+.toolbar .spacer { flex: 1 1 auto; }
 .detail-preview.portrait { width: min(100%, calc(72vh * 9 / 16)); }
 .comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.comparison figure{margin:0}.comparison figcaption{margin-bottom:6px;color:#aab7c0}
 </style>
