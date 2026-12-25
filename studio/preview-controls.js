@@ -1,12 +1,12 @@
 // Only the detail player owns a transport. Cards and review frames play locally.
 (() => {
   if (!new URLSearchParams(location.search).has('player')) return
-  let timeline, duration, lastTick, frame
+  let timeline, duration, lastTick, frame, id
   let position = 0
   let playing = false
 
   function report(type) {
-    parent.postMessage({ type, position, duration, playing }, '*')
+    parent.postMessage({ type, id, position, duration, playing }, '*')
   }
 
   function draw() {
@@ -27,6 +27,7 @@
     if (!timeline || event.source !== parent || message?.type !== 'motion:control') return
     if (!Number.isFinite(message.position) || typeof message.playing !== 'boolean') return
     cancelAnimationFrame(frame)
+    id = message.id
     position = Math.max(0, Math.min(duration, message.position))
     playing = message.playing
     if (playing && position >= duration) position = 0

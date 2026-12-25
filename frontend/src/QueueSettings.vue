@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RenderQueue, SetRenderConcurrency } from '../bindings/motion/studio'
+import { Layers } from 'lucide-vue-next'
 import type { QueueOverview } from '../bindings/motion/models'
 
 const queue = ref<QueueOverview>()
@@ -52,20 +53,22 @@ onUnmounted(() => { mounted = false; ++request; clearTimeout(timer) })
 </script>
 
 <template>
-  <section class="queue" aria-labelledby="queue-heading">
-    <h2 id="queue-heading">渲染队列</h2>
+  <section class="panel" aria-labelledby="queue-heading">
+    <h2 id="queue-heading"><Layers/>渲染队列</h2>
     <p v-if="queue">当前占用 {{ queue.occupied }} 个名额，{{ queue.queued }} 个任务等待中。已设上限为 {{ queue.concurrency }}。</p>
     <form @submit.prevent="save">
       <label>最大并发任务数 <input v-model.number="draft" type="number" min="1" step="1" required :disabled="!queue || saving" @input="message = saveError = ''"></label>
-      <button :disabled="!valid || saving || !queue || draft === queue.concurrency">{{ saving ? '正在保存…' : '保存' }}</button>
+      <button class="primary" :disabled="!valid || saving || !queue || draft === queue.concurrency">{{ saving ? '正在保存…' : '保存' }}</button>
     </form>
     <p>桌面和 MCP 共用此设置。调低上限后，已启动的任务会继续完成。</p>
-    <span v-if="message" role="status">{{ message }}</span>
+    <p v-if="!valid && queue" class="error">并发任务数必须为正整数。</p>
+    <span v-if="message" class="good" role="status">{{ message }}</span>
     <p v-if="loadError || saveError" class="error" role="alert">{{ saveError || loadError }}</p>
   </section>
 </template>
 <style scoped>
-.queue { border-bottom: 1px solid #343a42; margin-bottom: 24px; padding-bottom: 16px; }
+h2 { display: flex; gap: 10px; align-items: center }
+h2 svg { color: var(--muted) }
 form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 input { width: 6em; margin-left: 6px; }
 </style>

@@ -49,10 +49,13 @@ function edit(key: string, field: Field, raw: string | boolean) {
     else if (['number','integer'].includes(field.type)) {
       if (!String(raw).trim() || !Number.isFinite(Number(raw))) throw Error('请输入数字')
       result = Number(raw)
+      if (field.type === 'integer' && !Number.isInteger(result)) throw Error('请输入整数')
+      if (field.minimum != null && Number(raw) < field.minimum) throw Error('最小值为 ' + field.minimum)
+      if (field.maximum != null && Number(raw) > field.maximum) throw Error('最大值为 ' + field.maximum)
     }
     delete errors.value[key]
     emit('edit', { ...props.values, [key]: result })
-  } catch { errors.value[key] = '请检查输入格式' }
+  } catch (e) { errors.value[key] = e instanceof SyntaxError ? '请检查 JSON 格式' : (e as Error).message }
   emit('valid', Object.keys(errors.value).length === 0)
 }
 </script>
@@ -68,7 +71,7 @@ function edit(key: string, field: Field, raw: string | boolean) {
   </label>
   <button v-if="ready && (preset || Object.keys(values).length || Object.keys(errors).length)" @click="reset">恢复模板默认值</button>
   <template v-for="(entries, index) in groups" :key="resetCount + '-' + index">
-    <details v-if="entries.length" :open="index === 0">
+    <details v-if="entries.length" :open="index === 0 || entries.some(([key]) => errors[key])">
       <summary>{{ index === 0 ? '基础参数' : '高级参数' }}</summary>
       <label v-for="[key, field] in entries" :key="key" class="parameter">
         <span>{{ field.title }}</span>
@@ -84,7 +87,6 @@ function edit(key: string, field: Field, raw: string | boolean) {
   </template>
 </template>
 <style scoped>
-details { margin: 12px 0; } summary { cursor: pointer; }
-.parameter { flex-wrap: wrap; gap: 6px; }
-textarea { width: 100%; min-height: 72px; color: inherit; background: #20272e; }
+.parameter + .parameter { margin-top: 12px }
+textarea { min-height: 72px }
 </style>

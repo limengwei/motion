@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { CancelTask, DeleteHistory, History, OpenOutputFolder, RetryTask } from '../bindings/motion/studio'
 import type { HistoryEntry, Template } from '../bindings/motion/models'
+import { RefreshCw, FolderOpen, RotateCcw, Trash2, History as HistoryIcon } from 'lucide-vue-next'
 import { isActive, stateLabel } from './renderState'
 
 const props = defineProps<{ templates: Template[] }>()
@@ -92,11 +93,11 @@ onUnmounted(() => { mounted = false; ++serial; clearTimeout(timer) })
 </script>
 
 <template>
-  <div class="heading"><h1>生成记录</h1><button @click="refresh">刷新</button></div>
+  <div class="heading"><h2>渲染任务</h2><button :disabled="fetching" @click="refresh"><RefreshCw/>刷新</button></div>
   <p v-if="loadError" role="alert" class="error">{{ loadError }}</p>
   <p v-if="problem && !selected" role="alert" class="error">{{ problem }}</p>
   <p v-if="!loaded && !loadError">正在读取任务…</p>
-  <p v-else-if="loaded && !rows.length">还没有生成记录。桌面端和 MCP 提交的渲染任务会显示在这里。</p>
+  <div v-else-if="loaded && !rows.length" class="empty"><HistoryIcon/><h2>还没有生成记录</h2><p>桌面端和 MCP 提交的渲染任务会显示在这里。</p></div>
   <ul v-else class="records">
     <li v-for="row in rows" :key="row.id">
       <div class="summary">
@@ -110,10 +111,10 @@ onUnmounted(() => { mounted = false; ++serial; clearTimeout(timer) })
       <div v-if="row.output && row.state === 'completed'" class="path">{{ row.output }}</div>
       <p v-if="row.detail">{{ row.detail }}</p>
       <div class="actions">
-        <button v-if="row.output && row.state === 'completed'" :disabled="busy" @click="act(() => OpenOutputFolder(row.id))">打开所在目录</button>
+        <button v-if="row.output && row.state === 'completed'" :disabled="busy" @click="act(() => OpenOutputFolder(row.id))"><FolderOpen/>打开所在目录</button>
         <button v-if="['queued', 'running'].includes(row.state)" :disabled="busy" @click="act(() => CancelTask(row.id))">取消任务</button>
-        <button v-if="row.state === 'failed'" :disabled="busy" @click="act(() => RetryTask(row.id))">重试</button>
-        <button v-if="!isActive(row.state)" :disabled="busy" @click="askDelete(row)">删除记录</button>
+        <button v-if="row.state === 'failed'" :disabled="busy" @click="act(() => RetryTask(row.id))"><RotateCcw/>重试</button>
+        <button v-if="!isActive(row.state)" :disabled="busy" class="danger" @click="askDelete(row)"><Trash2/>删除记录</button>
       </div>
     </li>
   </ul>
@@ -134,26 +135,27 @@ onUnmounted(() => { mounted = false; ++serial; clearTimeout(timer) })
       <p v-if="problem" class="error" role="alert">{{ problem }}</p>
       <div class="actions">
         <button type="button" autofocus :disabled="busy" @click="dialog?.close()">取消</button>
-        <button type="submit" :disabled="busy">{{ recycle ? '删除记录并回收成品' : '仅删除记录' }}</button>
+        <button type="submit" class="danger" :disabled="busy">{{ recycle ? '删除记录并回收成品' : '仅删除记录' }}</button>
       </div>
     </form>
   </dialog>
 </template>
 
 <style scoped>
-.records { list-style: none; padding: 0; margin: 0; }
-.records li { padding: 18px 0; border-top: 1px solid #343a42; }
-.summary, .actions, .pages { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.summary { justify-content: space-between; }
-.summary strong { font-size: 16px; }
-.meta, .state, .pages { color: #aab7c0; font-size: 13px; }
-.meta, .path, .actions { margin-top: 8px; }
-.path { overflow-wrap: anywhere; color: #c7d1d7; font-family: monospace; }
-.state.completed { color: #86e6ce; }
-.state.failed { color: #ffc3bd; }
-.pages { justify-content: flex-end; }
-dialog { max-width: min(480px, 90vw); background: #22282e; color: #e9edf0; border: 1px solid #465058; border-radius: 12px; padding: 24px; }
-dialog::backdrop { background: #0009; }
-dialog label { display: flex; gap: 6px; margin: 20px 0; }
-dialog .actions { justify-content: flex-end; }
+.heading { margin-bottom: 16px }
+.records { list-style: none; padding: 0; margin: 0 0 18px; border: 1px solid var(--line); background: var(--panel); border-radius: 10px }
+.records li { padding: 18px 20px; display: grid; gap: 7px }
+.records li + li { border-top: 1px solid var(--line) }
+.summary, .actions, .pages { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.summary { justify-content: space-between }
+.summary strong { font-size: 15px; overflow-wrap: anywhere }
+.meta, .pages, .state.cancelled { color: var(--muted); font-size: 13px }
+.actions { margin-top: 6px }
+.state { display: inline-flex; align-items: center; gap: 7px; font-size: 13px }
+.state::before { content: ""; background: currentColor; border-radius: 50%; width: 6px; height: 6px }
+.pages, dialog .actions { justify-content: flex-end }
+dialog { width: min(460px,90vw); background: var(--panel); border: 1px solid var(--line); color: var(--ink); border-radius: 12px; padding: 24px }
+dialog::backdrop { background: #06070aa6 }
+dialog label { display: flex; gap: 8px; align-items: center }
+dialog form { display: grid; gap: 13px; grid-template-columns: minmax(0,1fr) }
 </style>
