@@ -86,7 +86,9 @@ aside .chosen, aside .chosen:hover:not(:disabled) { background: var(--highlight)
 .categories .current { background: var(--raised); font-weight: 600; color: var(--ink) }
 .categories .current small { color: var(--orange) }
 .badge { margin-left: auto; color: #ffa683; background: #533025; padding: 1px 7px; font-size: 12px; border-radius: 9px }
-footer { display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--muted); padding: 16px 11px 19px; border-top: 1px solid var(--line) }
+footer { padding: 8px 0; border-top: 1px solid var(--line) }
+footer button { padding: 10px; gap: 8px; font-size: 12px; color: var(--muted) }
+footer button .lucide { margin-left: auto; width: 14px }
 footer i { height: 7px; width: 7px; border-radius: 50%; background: var(--muted) }
 footer .online { background: var(--mint) }
 .browser { display: flex; flex-direction: column }

@@ -26,6 +26,31 @@ type TaskInput struct {
 	ID string `json:"id"`
 }
 
+type MCPToolInfo struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+// MCPTools 通过本机服务读取客户端实际可见的工具，不调用任何工具。
+func (s *Studio) MCPTools() ([]MCPToolInfo, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	client := mcp.NewClient(&mcp.Implementation{Name: "motion-desktop", Version: "0.1.0"}, nil)
+	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: s.Endpoint}, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer session.Close()
+	tools := []MCPToolInfo{}
+	for tool, err := range session.Tools(ctx, nil) {
+		if err != nil {
+			return nil, err
+		}
+		tools = append(tools, MCPToolInfo{tool.Name, tool.Description})
+	}
+	return tools, nil
+}
+
 func registerTool[I, O any](server *mcp.Server, name, description string, call func(I) (O, error)) {
 	mcp.AddTool(server, &mcp.Tool{Name: name, Description: description}, func(ctx context.Context, req *mcp.CallToolRequest, input I) (*mcp.CallToolResult, O, error) {
 		out, err := call(input)

@@ -12,6 +12,7 @@ export type {
     CutSpec,
     HistoryEntry,
     HistoryPage,
+    MCPToolInfo,
     PackReceipt,
     PackReview,
     QueueOverview,

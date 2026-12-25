@@ -42,6 +42,11 @@ export interface HistoryPage {
     "hasMore": boolean;
 }
 
+export interface MCPToolInfo {
+    "name": string;
+    "description": string;
+}
+
 export interface PackReceipt {
     "id": string;
     "revision": string;

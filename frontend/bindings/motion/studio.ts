@@ -51,6 +51,13 @@ export function History(before: number): $CancellablePromise<$models.HistoryPage
     return $Call.ByID(3828492570, before);
 }
 
+/**
+ * MCPTools 通过本机服务读取客户端实际可见的工具，不调用任何工具。
+ */
+export function MCPTools(): $CancellablePromise<$models.MCPToolInfo[] | null> {
+    return $Call.ByID(2854546681);
+}
+
 export function Manifest(id: string): $CancellablePromise<{ [_ in string]?: any } | null> {
     return $Call.ByID(1720408283, id);
 }

@@ -49,6 +49,8 @@ wails3 dev
 
 桌面应用启动后，客户端通过 Streamable HTTP 连接 `http://127.0.0.1:19428/mcp`。也可用 `motion.exe -headless` 仅启动服务。
 
+点击左下角的 MCP 状态打开服务详情。可复制本机地址、Codex 的 TOML 配置或 Claude Code 的 JSON 配置。工具列表通过 `tools/list` 读取，支持按工具名和描述搜索。点击「重新检测」可刷新列表。
+
 | 工具 | 用途 |
 | --- | --- |
 | get_motion_authoring_spec | 获取制作规范、Schema 和参考元数据 |

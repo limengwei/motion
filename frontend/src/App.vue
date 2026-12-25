@@ -9,10 +9,11 @@ import { Dialogs, Events } from '@wailsio/runtime'
 import {
   PanelsTopLeft, History, Settings2, ClipboardCheck, Search as SearchIcon, Star, Plus,
   PanelLeft, ArrowLeft, Grid2x2, CodeXml, Download, RotateCcw, X, Check, SlidersHorizontal,
-  FilePenLine, ChevronDown, CircleAlert, LoaderCircle, ImageOff, FolderOpen
+  FilePenLine, ChevronDown, ChevronRight, CircleAlert, LoaderCircle, ImageOff, FolderOpen
 } from 'lucide-vue-next'
 import HistoryView from './HistoryView.vue'
 import SettingsView from './SettingsView.vue'
+import MCPView from './MCPView.vue'
 import DetailPlayer from './DetailPlayer.vue'
 import PackFields from './PackFields.vue'
 import PreviewControls from './PreviewControls.vue'
@@ -302,7 +303,11 @@ onUnmounted(() => {
           <span>{{ name }}</span><small>{{ count }}</small>
         </button>
       </div>
-      <footer><i :class="{online:endpoint}"></i>{{ endpoint ? '本机 MCP 已启动' : '本机服务未连接' }}</footer>
+      <footer>
+        <button :class="{chosen:page==='mcp'}" :aria-current="page==='mcp'?'page':undefined" title="查看 MCP 服务详情" @click="navigate('mcp')">
+          <i :class="{online:endpoint}"></i>{{ endpoint ? '本机 MCP 已启动' : 'MCP 未连接' }}<ChevronRight/>
+        </button>
+      </footer>
     </aside>
 
     <main v-if="page !== 'detail'" class="browser">
@@ -315,7 +320,7 @@ onUnmounted(() => {
           </label>
           <button class="primary" @click="importPack"><Plus/>导入素材包</button>
         </template>
-        <h1 v-else>{{ navItems.find(n=>n.id===page)?.label }}</h1>
+        <h1 v-else>{{ page==='mcp' ? 'MCP 服务详情' : navItems.find(n=>n.id===page)?.label }}</h1>
       </header>
 
       <template v-if="page==='library'">
@@ -359,8 +364,9 @@ onUnmounted(() => {
         </div>
       </template>
 
-      <div v-else class="page-content">
+      <div v-else :key="page" class="page-content">
         <HistoryView v-if="page==='history'" :templates="items" @removed="forget"/>
+        <MCPView v-else-if="page==='mcp'" :url="checks.MCP || ''" @refresh="refresh"/>
         <SettingsView v-else-if="page==='env'" :checks="checks" :detecting="detecting" @refresh="refresh" @reload="reloadLibrary"/>
         <section v-else class="reviews">
           <div v-if="!pending.length" class="empty"><ClipboardCheck/>没有待审批的更新</div>
