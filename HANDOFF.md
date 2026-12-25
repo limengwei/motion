@@ -6,10 +6,10 @@
 
 | 对象 | 交接状态 |
 | --- | --- |
-| 正式服务 | 其他 Agent 仍在通过本机 `http://127.0.0.1:19428/mcp` 制作素材（进程 `motion-gen`）。开发期间未动其服务与数据。 |
+| 正式服务 | 素材 Agent 的 `motion-gen`（`http://127.0.0.1:19428/mcp`）**已退出**，19428 端口空闲，桌面候选版可直接验收。开发期间未动其服务与数据；本会话仅短暂在临时目录起过隔离实例，已停止并清理。 |
 | 共享工作区 | 素材 Agent 的 studio 重构**已完成**：`studio/packs/` 共 157 个 v1 包三件套齐全（最后一批 9:33–9:37 落盘），`.canary-round19.txt` 与 `.acl-recovery` 残留已清理。git 界线已对齐（`7481dc1`）：构建必需文件留库，`/studio/packs/`、catalog、local-fonts 被 ignore；素材 Agent 后续生产只动 git 外资产，无需再 `git commit --only`。注意：工作区 `.gitignore` 有一行他人未提交的 `/*.exe`。 |
 | 桌面候选版 | `bin/motion-candidate.exe`（2026-12-25 10:42 构建）包含截至 `dada9c7` 的全部功能。 |
-| 隔离环境 | `.verify/workspace-dev/` 有独立构建与验收脚本（`stills-smoke.py`、`preview-video-smoke.py`、`cut-image-smoke.py`、`duration-policy-smoke.py`、`format-matrix-smoke.py`，均需沙箱外运行）。`candidate-src` 是 HEAD 全量归档加未跟踪的 `frontend/node_modules` 与 `studio/local-fonts`。 |
+| 隔离环境 | `.verify/workspace-dev/` 及其冒烟脚本**已不存在**（本轮确认）。临时验证改用 `$env:TEMP` 下的隔离目录（motionpack 真实链路、独立数据目录），用完即清。 |
 
 ## 已交付功能
 
@@ -30,7 +30,7 @@
 
 ## 下次任务
 
-1. **用户手动验收桌面端。** 用 `bin/motion-candidate.exe`（19428 端口现已空闲，`motion-gen` 已退出，无冲突）。重点：详情页暂停重播、时长策略成片的节奏观感、切点与图片输入、安装引导。验收通过后用最新代码重建候选版（当前 exe 不含对齐与策略声明等提交，功能行为不变面外新增）。
+1. **用户手动验收桌面端。** 用 `bin/motion-candidate.exe`（19428 端口现已空闲，`motion-gen` 已退出，无冲突）。重点：详情页暂停重播、时长策略成片的节奏观感、切点与图片输入、安装引导。验收通过后用最新代码重建候选版（当前 exe 是 10:42 构建，不含今日对齐与策略声明等提交）。
 2. **首批 157 个 v1 包尚未声明 durationPolicy**：素材 Agent 后续批次可按新规范声明；存量包如需策略支持由其作者补声明。验收时长策略效果可用桌面端对内置样例或后续声明包测试。
 
 完整设计与验收项见[本地动效素材管理器与 HTTP MCP](<.agents/specs/本地动效素材管理器与 HTTP MCP.md>)。本机开发约定见[项目规范](.agents/rules/development.md)和 [Wails 3 技能](.agents/skills/wails3/SKILL.md)。常用命令、字体配置和 MCP 参数示例见 [README](README.md)。
