@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Manifest } from '../bindings/motion/studio'
+import { Manifest, Presets } from '../bindings/motion/studio'
 
 type Field = { title: string, type: string, default: unknown, 'x-group': string, enum?: unknown[], minimum?: number, maximum?: number }
-const props = defineProps<{ id: string; revision: string; values: Record<string, unknown> }>()
-const emit = defineEmits<{ edit: [values: Record<string, unknown>], valid: [valid: boolean] }>()
+const props = defineProps<{ id: string; revision: string; preset: string; values: Record<string, unknown> }>()
+const emit = defineEmits<{ edit: [values: Record<string, unknown>], valid: [valid: boolean], preset: [name: string] }>()
 const fields = ref<Record<string, Field>>({})
+const presets = ref<Record<string, Record<string, unknown>>>({})
+const presetError = ref('')
+const resetCount = ref(0)
 const errors = ref<Record<string, string>>({})
 const problem = ref('')
 const ready = ref(false)
@@ -14,15 +17,30 @@ watch(() => [props.id, props.revision], async () => {
   const request = ++generation
   errors.value = {}; problem.value = ''; fields.value = {}; ready.value = false; emit('valid', false)
   try {
-    const manifest = await Manifest(props.id)
+    const [manifest, styles] = await Promise.allSettled([Manifest(props.id), Presets(props.id)])
     if (request !== generation) return
-    fields.value = manifest?.parameters ?? {}
+    if (manifest.status === 'rejected') throw manifest.reason
+    fields.value = manifest.value?.parameters ?? {}
+    presets.value = Object.create(null)
+    presetError.value = ''
+    if (styles.status === 'fulfilled') {
+      for (const [key, values] of Object.entries(styles.value ?? {})) {
+        if (values) presets.value[key] = values
+      }
+    } else presetError.value = String(styles.reason)
     ready.value = true
     emit('valid', true)
   } catch (err) { if (request === generation) problem.value = String(err) }
 }, { immediate: true })
 const groups = computed(() => ['basic', 'advanced'].map(group => Object.entries(fields.value).filter(([, field]) => field['x-group'] === group)))
-function value(key: string, field: Field) { return props.values[key] ?? field.default }
+function value(key: string, field: Field) { return props.values[key] ?? presets.value[props.preset]?.[key] ?? field.default }
+function reset() {
+  errors.value = {}
+  resetCount.value++
+  emit('preset', '')
+  emit('edit', {})
+  emit('valid', true)
+}
 function edit(key: string, field: Field, raw: string | boolean) {
   try {
     let result: unknown = raw
@@ -41,7 +59,15 @@ function edit(key: string, field: Field, raw: string | boolean) {
 <template>
   <p v-if="problem" class="error">{{ problem }}</p>
   <p v-else-if="!ready">正在读取参数…</p>
-  <template v-for="(entries, index) in groups" :key="index">
+  <p v-if="presetError" class="error">{{ presetError }}</p>
+  <label v-if="Object.keys(presets).length">风格预设
+    <select :value="preset" @change="emit('preset', ($event.target as HTMLSelectElement).value)">
+      <option value="">模板默认</option>
+      <option v-for="name in Object.keys(presets).sort()" :key="name" :value="name">{{ name }}</option>
+    </select>
+  </label>
+  <button v-if="ready && (preset || Object.keys(values).length || Object.keys(errors).length)" @click="reset">恢复模板默认值</button>
+  <template v-for="(entries, index) in groups" :key="resetCount + '-' + index">
     <details v-if="entries.length" :open="index === 0">
       <summary>{{ index === 0 ? '基础参数' : '高级参数' }}</summary>
       <label v-for="[key, field] in entries" :key="key" class="parameter">

@@ -49,6 +49,10 @@ export function PendingUpdates(): $CancellablePromise<$models.PackReview[] | nul
     return $Call.ByID(2662585213);
 }
 
+export function Presets(id: string): $CancellablePromise<{ [_ in string]?: { [_ in string]?: any } | null } | null> {
+    return $Call.ByID(316202646, id);
+}
+
 export function RegisterPack(directory: string): $CancellablePromise<$models.PackReceipt> {
     return $Call.ByID(1407557550, directory);
 }

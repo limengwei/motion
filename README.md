@@ -55,6 +55,7 @@ wails3 dev
 | register_motion | 从本机绝对路径校验并复制 v1 素材包，返回模板 ID、版本和状态 |
 | propose_motion_update | 为已有 ID 提交更新，由用户在桌面审批 |
 | get_motion_manifest | 获取已入库 v1 素材的完整元数据和参数定义 |
+| get_motion_presets | 按名称查询模板自带的风格预设及参数覆盖值 |
 | search_motion | 按关键词、category、tag、transparent 查询内置与已入库素材 |
 | get_motion_source | 生成可编辑的本地工作副本，返回 directory 和 workspaceId |
 | render_workspace | 保存工作副本当前内容并提交渲染，返回任务 ID |
@@ -68,6 +69,10 @@ wails3 dev
 | retry_render_task | 手动重新提交失败任务 |
 
 示例输入为 `{"id":"data.counter","value":9999,"format":"webm","orientation":"landscape"}`。任务记录与输出默认位于用户配置目录下的 Motion 文件夹，启动参数 `-data` 可指定目录。
+
+### 使用素材包内的风格预设
+
+对于 v1 素材包，可以先调用 `get_motion_presets({"id":"<模板 ID>"})` 选择作者提供的预设，再在获取源码或提交渲染时传入 `preset` 名称。例如 `{"id":"<模板 ID>","preset":"warm","params":{"text":"年度增长"}}`。批量渲染可在 `defaults.preset` 指定公共预设，单项传 `"preset":""` 可恢复模板默认风格。桌面详情页支持切换预设和恢复默认参数。
 
 ### 修改源码后交回 MCP 渲染
 

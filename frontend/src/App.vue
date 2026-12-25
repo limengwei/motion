@@ -18,6 +18,7 @@ const filtered=computed(()=>items.value.filter(x=>(category.value==='全部'||ca
 const categories=computed(()=>['全部',...new Set(items.value.map(x=>x.category))])
 const pending=ref<PackReview[]>([]), packParams=ref<Record<string,unknown>>({}), packValid=ref(false)
 const packDrafts=new Map<string,Record<string,unknown>>()
+const packPreset=ref(''), presetDrafts=new Map<string,string>()
 let refreshTimer:ReturnType<typeof setInterval>
 let loading=false
 async function reloadLibrary(){
@@ -40,18 +41,20 @@ async function review(p:PackReview,approve:boolean){
  try{await ReviewUpdate(p.id,p.pending,approve);problem.value='';await reloadLibrary()}catch(e){problem.value=String(e)}
 }
 function editPack(v:Record<string,unknown>){packParams.value=v;if(active.value?.revision)packDrafts.set(active.value.revision,v)}
+function selectPreset(name:string){packPreset.value=name;if(active.value?.revision)presetDrafts.set(active.value.revision,name)}
 const drafts=new Map<string,{text:string,color:string}>()
 function select(item:Template){
  if(active.value?.id===item.id && active.value.revision===item.revision)return
  if(active.value) drafts.set(active.value.id,{text:text.value,color:color.value})
  packParams.value=packDrafts.get(item.revision??'')??{};packValid.value=false
+ packPreset.value=presetDrafts.get(item.revision??'')??''
  active.value=item;text.value=drafts.get(item.id)?.text??item.text;color.value=drafts.get(item.id)?.color??item.color;output.value=''
 }
 function packURL(id:string,revision:string){return (checks.value.MCP??'').replace(/\/mcp$/,'')+'/preview/'+id+'/'+revision+'/'+orientation.value+'/index.html'}
 function preview(item:Template,play:boolean,editing=false){
  const q=new URLSearchParams(play?{play:'1'}:{poster:'1'})
  if(item.revision){
-  if(editing)q.set('params',JSON.stringify(packParams.value))
+  if(editing){q.set('params',JSON.stringify(packParams.value));if(packPreset.value)q.set('preset',packPreset.value)}
   return packURL(item.id,item.revision)+'?'+q
  }
  if(editing){q.set('text',text.value);q.set('color',color.value)}
@@ -63,7 +66,7 @@ async function poll(id:string){try{task.value=await Status(id);if(isActive(task.
 async function run(action:'source'|'render'){
  if(!active.value)return
  busy.value=true;problem.value=''
- const params={id:active.value.id,orientation:orientation.value,format:format.value,...(active.value.revision?{params:packParams.value}:{text:text.value,color:color.value})}
+ const params={id:active.value.id,orientation:orientation.value,format:format.value,...(active.value.revision?{params:packParams.value,preset:packPreset.value}:{text:text.value,color:color.value})}
  try{if(action==='source')output.value=await ExportSource(params);else{const job=await Submit(params);clearTimeout(timer);await poll(job.id)}}catch(e){problem.value=String(e)}finally{busy.value=false}
 }
 onMounted(()=>{void refresh();void reloadLibrary();refreshTimer=setInterval(()=>{if(!document.hidden)void reloadLibrary()},4000);window.addEventListener('focus',reloadLibrary)})
@@ -84,7 +87,7 @@ onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEv
 <p role="alert" v-if="problem" class="error">{{problem}}</p>
 </main><article v-if="active&&page==='library'"><div class="heading"><h2>{{active.name}}</h2><button aria-label="关闭详情" @click="drafts.set(active.id,{text,color});active=undefined">×</button></div>
 <div class="frame" :class="orientation"><iframe sandbox="allow-scripts" :title="active.name" :src="preview(active,true,true)"></iframe></div><p>{{active.description}}</p>
-<PackFields v-if="active.revision" :key="active.revision" :id="active.id" :revision="active.revision" :values="packParams" @edit="editPack" @valid="packValid=$event" /><label v-else-if="active.text">文案<input v-model="text"></label><label v-if="!active.revision">主题色<input v-model="color" type="color"></label><label>导出格式<select v-model="format"><option>webm</option><option>mov</option><option>mp4</option></select></label>
+<PackFields v-if="active.revision" :key="active.revision" :id="active.id" :revision="active.revision" :values="packParams" :preset="packPreset" @preset="selectPreset" @edit="editPack" @valid="packValid=$event" /><label v-else-if="active.text">文案<input v-model="text"></label><label v-if="!active.revision">主题色<input v-model="color" type="color"></label><label>导出格式<select v-model="format"><option>webm</option><option>mov</option><option>mp4</option></select></label>
 <button class="primary" :disabled="busy || (!!active.revision && !packValid)" @click="run('render')">渲染导出</button><button :disabled="busy || (!!active.revision && !packValid)" @click="run('source')">获取源码副本</button><p v-if="output">{{output}}</p>
 <div v-if="task" aria-live="polite"><b>{{stateLabel[task.state]}}</b><p>{{task.output||task.detail}}</p></div></article></div></template>
 <style scoped>

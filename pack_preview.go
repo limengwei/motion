@@ -57,7 +57,7 @@ func (s *Studio) previewPack(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		html, err := pack.HTML(dir, p.manifest, parts[2], "1080p", params, 0)
+		html, err := pack.HTML(dir, p.manifest, parts[2], "1080p", r.URL.Query().Get("preset"), params, 0)
 		if err != nil {
 			http.Error(w, err.Error(), 400)
 			return

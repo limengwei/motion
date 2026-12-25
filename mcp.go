@@ -39,6 +39,7 @@ func (s *Studio) serve(ctx context.Context) error {
 	registerTool(server, "register_motion", "从本机绝对路径校验并复制新素材包，重复提交相同内容返回原版本", func(p PackInput) (PackReceipt, error) { return s.RegisterPack(p.Directory) })
 	registerTool(server, "propose_motion_update", "提交已有素材的更新，等待桌面审批", func(p PackInput) (PackReceipt, error) { return s.importPack(p.Directory, true) })
 	registerTool(server, "get_motion_manifest", "读取已入库 v1 素材的元数据及参数定义", func(p TaskInput) (map[string]any, error) { return s.Manifest(p.ID) })
+	registerTool(server, "get_motion_presets", "按名称列出模板的内置风格预设和覆盖值", func(p TaskInput) (map[string]map[string]any, error) { return s.Presets(p.ID) })
 	registerTool(server, "search_motion", "搜索可用的本地动效", func(p SearchInput) (map[string][]Template, error) {
 		return map[string][]Template{"items": s.searchMCP(p)}, nil
 	})

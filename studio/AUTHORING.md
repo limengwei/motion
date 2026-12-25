@@ -77,6 +77,8 @@ studio/packs/text.line-mask/
 
 ## 校验和试渲染
 
+风格预设使用 `presets/<名称>.json`。文件内容是参数覆盖对象，例如参考包的 [warm.json](examples/data.counter/presets/warm.json)。为自定义文案、数据、图片等内容字段标注 `"x-role":"content"`，以便入库时检查预设。在没有角色标注时，`text`、`title`、`subtitle`、`value`、`image`、`data` 按内容字段处理。预设可覆盖样式、布局和动画字段。桌面与 MCP 均按「模板默认值 → 风格预设 → 批次公共参数 → 单项参数」的顺序合并。
+
 在 Motion 仓库根目录运行。开发环境首次执行 `npm ci --prefix frontend` 准备共享 GSAP。以下命令以仓库中的 D01 参考包为例，制作时替换为认领目录。
 
 ~~~powershell
@@ -93,7 +95,7 @@ hyperframes render "$portrait" --format mov --fps 30 --output "$portrait/sample.
 ffprobe -v error -show_entries stream=width,height,pix_fmt:format=duration -of json "$portrait/sample.mov"
 ~~~
 
-`motionpack` 成功时输出独立工作目录，不改写素材包。它校验清单编号格式、目录名与分类、元数据、参数默认值、覆盖值、切点顺序及所选入口的占位符。试 4K 时加 `-resolution 4k`。将预设 JSON 传给 `-params` 即可单独验证预设。每次试渲染使用新的目录。仓库使用的 HyperFrames CLI 版本和本地安装方法见[运行说明](../README.md#本机渲染与-mcp)。
+`motionpack` 成功时输出独立工作目录。它校验编号格式、目录名与分类、元数据、参数默认值、所有预设、覆盖值、切点顺序及所选入口的占位符。例如 `go run ./cmd/motionpack -preset warm studio/examples/data.counter` 使用参考包的暖色预设；可追加 `-params` 覆盖个别字段，所有选项放在素材包目录之前。试 4K 时加 `-resolution 4k`。每次试渲染使用新的目录。仓库使用的 HyperFrames CLI 版本和本地安装方法见[运行说明](../README.md#本机渲染与-mcp)。
 
 交付前查看两份成片的起始、中间和结束画面，确认动作可见、长文案边界、图层位置及参数变化。透明叠加素材用 MOV 或 WebM 检查透明边缘，转场在安全区间内实际切一次底层镜头，循环背景拼接两个周期检查接缝。封面和拼图可随包提供，预览视频按需生成。交付摘要写明实测项目与结果。
 

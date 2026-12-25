@@ -35,10 +35,25 @@ type Batch struct {
 }
 
 func inherit(task RenderOptions, defaults RenderDefaults) RenderOptions {
+	if task.Preset == nil {
+		task.Preset = defaults.Preset
+	}
 	if len(defaults.Params) > 0 {
 		merged := map[string]any{}
 		for k, v := range defaults.Params {
 			merged[k] = v
+		}
+		if task.Text != nil {
+			delete(merged, "text")
+		}
+		if task.Subtitle != nil {
+			delete(merged, "subtitle")
+		}
+		if task.Value != nil {
+			delete(merged, "value")
+		}
+		if task.Color != "" {
+			delete(merged, "color")
 		}
 		for k, v := range task.Params {
 			merged[k] = v

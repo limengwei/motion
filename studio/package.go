@@ -91,8 +91,8 @@ func Parameters(m Manifest, values map[string]any) (map[string]any, error) {
 	return result, nil
 }
 
-func HTML(dir string, m Manifest, orientation, resolution string, overrides map[string]any, duration float64) (string, error) {
-	params, err := Parameters(m, overrides)
+func HTML(dir string, m Manifest, orientation, resolution, preset string, overrides map[string]any, duration float64) (string, error) {
+	params, err := m.Values(dir, preset, overrides)
 	if err != nil {
 		return "", err
 	}
@@ -143,8 +143,8 @@ func HTML(dir string, m Manifest, orientation, resolution string, overrides map[
 	return html, nil
 }
 
-func Stage(dir string, m Manifest, orientation, resolution string, overrides map[string]any, duration float64, parent string, gsap []byte) (string, error) {
-	html, err := HTML(dir, m, orientation, resolution, overrides, duration)
+func Stage(dir string, m Manifest, orientation, resolution, preset string, overrides map[string]any, duration float64, parent string, gsap []byte) (string, error) {
+	html, err := HTML(dir, m, orientation, resolution, preset, overrides, duration)
 	if err != nil {
 		return "", err
 	}

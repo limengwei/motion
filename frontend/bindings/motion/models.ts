@@ -49,6 +49,7 @@ export interface QueueOverview {
 }
 
 export interface RenderDefaults {
+    "preset"?: string | null;
     "params"?: { [_ in string]?: any } | null;
     "outputDir"?: string;
     "orientation"?: string;
@@ -64,6 +65,7 @@ export interface RenderDefaults {
 
 export interface RenderOptions {
     "id": string;
+    "preset"?: string | null;
     "params"?: { [_ in string]?: any } | null;
     "outputDir"?: string;
     "orientation"?: string;

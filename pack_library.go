@@ -155,8 +155,11 @@ func validatePack(dir string) (pack.Manifest, error) {
 	if err != nil {
 		return m, err
 	}
+	if _, err := m.Presets(dir); err != nil {
+		return m, err
+	}
 	for _, orientation := range []string{"landscape", "portrait"} {
-		if _, err := pack.HTML(dir, m, orientation, "1080p", nil, 0); err != nil {
+		if _, err := pack.HTML(dir, m, orientation, "1080p", "", nil, 0); err != nil {
 			return m, err
 		}
 	}
@@ -168,6 +171,18 @@ func validatePack(dir string) (pack.Manifest, error) {
 		return m, errors.New("motion.js 必须为非空文件")
 	}
 	return m, nil
+}
+
+func (s *Studio) Presets(id string) (map[string]map[string]any, error) {
+	if p, ok := s.installed(id); ok {
+		return p.manifest.Presets(s.versionDir(id, p.state.Active))
+	}
+	for _, t := range s.items {
+		if t.ID == id {
+			return map[string]map[string]any{}, nil
+		}
+	}
+	return nil, errors.New("未知动效")
 }
 func (s *Studio) RegisterPack(directory string) (PackReceipt, error) {
 	return s.importPack(directory, false)

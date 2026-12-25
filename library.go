@@ -48,6 +48,7 @@ type RenderOptions struct {
 	RenderDefaults
 }
 type RenderDefaults struct {
+	Preset      *string        `json:"preset,omitempty"`
 	Params      map[string]any `json:"params,omitempty"`
 	OutputDir   string         `json:"outputDir,omitempty"`
 	Orientation string         `json:"orientation,omitempty"`
@@ -173,9 +174,11 @@ func (s *Studio) resolve(o *RenderOptions) (Template, error) {
 			}
 		}
 		t = asTemplate(m, o.revision)
-		if _, err := pack.Parameters(m, packValues(*o)); err != nil {
+		if _, err := m.Values(s.versionDir(o.ID, o.revision), o.presetName(), packValues(*o)); err != nil {
 			return t, err
 		}
+	} else if o.presetName() != "" {
+		return t, errors.New("内置样例没有此风格预设")
 	} else if len(o.Params) > 0 {
 		return t, errors.New("内置样例使用顶层参数；params 适用于 v1 素材包")
 	}
@@ -236,7 +239,7 @@ func (s *Studio) stageSource(o *RenderOptions) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return pack.Stage(src, m, o.Orientation, o.Resolution, packValues(*o), o.Duration, parent, gsap)
+		return pack.Stage(src, m, o.Orientation, o.Resolution, o.presetName(), packValues(*o), o.Duration, parent, gsap)
 	}
 	dir := filepath.Join(s.root, "workspace", uuid.NewString())
 	if err = os.MkdirAll(dir, 0700); err != nil {
@@ -374,6 +377,13 @@ func packValues(o RenderOptions) map[string]any {
 		values[k] = v
 	}
 	return values
+}
+
+func (o RenderOptions) presetName() string {
+	if o.Preset == nil {
+		return ""
+	}
+	return *o.Preset
 }
 func (s *Studio) searchMCP(in SearchInput) []Template {
 	results := []Template{}

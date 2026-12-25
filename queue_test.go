@@ -27,6 +27,20 @@ func mockRenderEnvironment(t *testing.T) {
 	t.Setenv("HYPERFRAMES_BROWSER_PATH", filepath.Join(bin, "browser"))
 }
 
+func TestBatchPresetPrecedence(t *testing.T) {
+	warm, reset, text := "warm", "", "single title"
+	defaults := RenderDefaults{Preset: &warm, Params: map[string]any{"text": "batch title", "color": "#123456"}}
+	first := inherit(RenderOptions{}, defaults)
+	if first.presetName() != warm || packValues(first)["text"] != "batch title" {
+		t.Fatalf("missing shared defaults: %+v", first)
+	}
+	second := inherit(RenderOptions{RenderDefaults: RenderDefaults{Preset: &reset, Text: &text, Params: map[string]any{"color": "#ffffff"}}}, defaults)
+	values := packValues(second)
+	if second.presetName() != "" || values["text"] != text || values["color"] != "#ffffff" || defaults.Params["text"] != "batch title" {
+		t.Fatalf("individual overrides: %+v", second)
+	}
+}
+
 func TestBatchQueueLifecycle(t *testing.T) {
 	ctx := context.Background()
 	s, err := openStudio(ctx, t.TempDir())
