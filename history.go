@@ -154,5 +154,9 @@ func (s *Studio) deleteHistory(id string, recycleOutput bool, recycle func(strin
 			}
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.removeSnapshot(id)
+	return nil
 }

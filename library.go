@@ -108,6 +108,9 @@ func openStudio(ctx context.Context, root string) (*Studio, error) {
 		_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS task_history (
 			task_id TEXT PRIMARY KEY, origin TEXT NOT NULL,
 			created_at TEXT NOT NULL DEFAULT '', fingerprint TEXT NOT NULL DEFAULT ''
+		);
+		CREATE TABLE IF NOT EXISTS workspaces (
+			id TEXT PRIMARY KEY, directory TEXT NOT NULL UNIQUE, options TEXT NOT NULL
 		)`)
 	}
 	if err != nil {
@@ -182,17 +185,14 @@ func (s *Studio) resolve(o *RenderOptions) (Template, error) {
 	if o.Resolution == "" {
 		o.Resolution = "1080p"
 	}
-	if o.Format == "" {
-		o.Format = "webm"
-	}
-	if o.FPS == 0 {
-		o.FPS = 30
+	if err := o.resolveEncoding(); err != nil {
+		return t, err
 	}
 	if o.Duration == 0 {
 		o.Duration = t.Duration
 	}
-	if !(o.Orientation == "portrait" || o.Orientation == "landscape") || !(o.Resolution == "1080p" || o.Resolution == "4k") || !(o.Format == "mp4" || o.Format == "webm" || o.Format == "mov") || o.FPS < 1 || o.FPS > 240 || o.Duration <= 0 || o.Duration > 600 || math.IsNaN(o.Duration) {
-		return t, errors.New("无效画幅、分辨率、格式、帧率或时长")
+	if !(o.Orientation == "portrait" || o.Orientation == "landscape") || !(o.Resolution == "1080p" || o.Resolution == "4k") || o.Duration <= 0 || o.Duration > 600 || math.IsNaN(o.Duration) {
+		return t, errors.New("无效画幅、分辨率或时长")
 	}
 	if o.Color != "" {
 		if !hexColor.MatchString(o.Color) {
@@ -213,7 +213,12 @@ func (s *Studio) resolve(o *RenderOptions) (Template, error) {
 	return t, nil
 }
 func (s *Studio) ExportSource(o RenderOptions) (string, error) {
-	t, err := s.resolve(&o)
+	w, err := s.createWorkspace(o)
+	return w.Directory, err
+}
+
+func (s *Studio) stageSource(o *RenderOptions) (string, error) {
+	t, err := s.resolve(o)
 	if err != nil {
 		return "", err
 	}
@@ -231,12 +236,18 @@ func (s *Studio) ExportSource(o RenderOptions) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return pack.Stage(src, m, o.Orientation, o.Resolution, packValues(o), o.Duration, parent, gsap)
+		return pack.Stage(src, m, o.Orientation, o.Resolution, packValues(*o), o.Duration, parent, gsap)
 	}
 	dir := filepath.Join(s.root, "workspace", uuid.NewString())
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return "", err
 	}
+	complete := false
+	defer func() {
+		if !complete {
+			os.RemoveAll(dir)
+		}
+	}()
 	width, height := 1920, 1080
 	if o.Orientation == "portrait" {
 		width, height = height, width
@@ -268,6 +279,7 @@ func (s *Studio) ExportSource(o RenderOptions) (string, error) {
 	if err = os.CopyFS(filepath.Join(dir, "fonts"), fontFS); err != nil {
 		return "", err
 	}
+	complete = true
 	return dir, nil
 }
 func browser() string {
@@ -289,8 +301,16 @@ func (s *Studio) Environment() map[string]string {
 	}
 	return out
 }
-func (s *Studio) render(ctx context.Context, id string, o RenderOptions) (string, error) {
-	dir, err := s.ExportSource(o)
+func (s *Studio) render(ctx context.Context, id string, input queuedRender) (string, error) {
+	o := input.RenderOptions
+	o.revision = input.Revision
+	var dir string
+	var err error
+	if input.WorkspaceID != "" {
+		dir, err = s.stageSnapshot(id)
+	} else {
+		dir, err = s.stageSource(&o)
+	}
 	if err != nil {
 		return "", err
 	}

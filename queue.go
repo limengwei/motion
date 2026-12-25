@@ -17,7 +17,12 @@ import (
 
 type queuedRender struct {
 	RenderOptions
-	Revision string `json:"_revision,omitempty"`
+	Revision    string `json:"_revision,omitempty"`
+	WorkspaceID string `json:"_workspaceId,omitempty"`
+}
+type pendingTask struct {
+	id    string
+	input []byte
 }
 type BatchInput struct {
 	Defaults RenderDefaults  `json:"defaults,omitempty"`
@@ -102,7 +107,7 @@ func (s *Studio) enqueue(input BatchInput, group bool, origin string) (Batch, er
 	if len(input.Tasks) == 0 {
 		return Batch{}, errors.New("tasks 至少需要一项")
 	}
-	payloads := make([][]byte, len(input.Tasks))
+	jobs := make([]pendingTask, len(input.Tasks))
 	var reasons []string
 	for i, item := range input.Tasks {
 		o := inherit(item, input.Defaults)
@@ -111,7 +116,8 @@ func (s *Studio) enqueue(input BatchInput, group bool, origin string) (Batch, er
 			err = checkOutputDirectory(o.OutputDir)
 		}
 		if err == nil {
-			payloads[i], err = json.Marshal(queuedRender{o, o.revision})
+			jobs[i].id = uuid.NewString()
+			jobs[i].input, err = json.Marshal(queuedRender{RenderOptions: o, Revision: o.revision})
 		}
 		if err != nil {
 			reasons = append(reasons, fmt.Sprintf("tasks[%d] (%s): %v", i, item.ID, err))
@@ -123,7 +129,10 @@ func (s *Studio) enqueue(input BatchInput, group bool, origin string) (Batch, er
 	if err := s.ready(); err != nil {
 		return Batch{}, err
 	}
-	b := Batch{Counts: map[string]int{"queued": len(payloads)}}
+	return s.queuePrepared(jobs, group, origin)
+}
+func (s *Studio) queuePrepared(jobs []pendingTask, group bool, origin string) (Batch, error) {
+	b := Batch{Counts: map[string]int{"queued": len(jobs)}}
 	if group {
 		b.ID = uuid.NewString()
 	}
@@ -132,9 +141,9 @@ func (s *Studio) enqueue(input BatchInput, group bool, origin string) (Batch, er
 		return Batch{}, err
 	}
 	defer tx.Rollback()
-	for i, p := range payloads {
-		task := Task{ID: uuid.NewString(), State: "queued"}
-		if _, err = tx.Exec("INSERT INTO tasks(id,state,input) VALUES(?,'queued',?)", task.ID, string(p)); err != nil {
+	for i, job := range jobs {
+		task := Task{ID: job.id, State: "queued"}
+		if _, err = tx.Exec("INSERT INTO tasks(id,state,input) VALUES(?,'queued',?)", task.ID, string(job.input)); err != nil {
 			return Batch{}, err
 		}
 		if _, err = tx.Exec("INSERT INTO task_history(task_id,origin,created_at) VALUES(?,?,?)", task.ID, origin, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
@@ -263,6 +272,9 @@ const maxRenderAttempts = 3
 
 func (s *Studio) recoverQueue(ctx context.Context) error {
 	// Only the process holding the local service port may reclaim interrupted work.
+	if err := s.cleanOrphanSnapshots(ctx); err != nil {
+		return err
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id,output,COALESCE(fingerprint,'') FROM tasks
 		LEFT JOIN task_history ON task_id=id WHERE state='publishing'`)
 	if err != nil {
@@ -398,12 +410,10 @@ func (s *Studio) runClaimed(ctx, taskCtx context.Context, t claimedTask) {
 	var input queuedRender
 	var staged string
 	err := json.Unmarshal([]byte(t.raw), &input)
-	o := input.RenderOptions
-	o.revision = input.Revision
 	if err == nil {
-		staged, err = s.render(taskCtx, t.id, o)
+		staged, err = s.render(taskCtx, t.id, input)
 	}
-	if err = s.finish(ctx, t, o, staged, err); err != nil && ctx.Err() == nil {
+	if err = s.finish(ctx, t, input.RenderOptions, staged, err); err != nil && ctx.Err() == nil {
 		fmt.Fprintln(os.Stderr, "Motion queue:", err)
 	}
 }

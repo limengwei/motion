@@ -56,7 +56,8 @@ wails3 dev
 | propose_motion_update | 为已有 ID 提交更新，由用户在桌面审批 |
 | get_motion_manifest | 获取已入库 v1 素材的完整元数据和参数定义 |
 | search_motion | 按关键词、category、tag、transparent 查询内置与已入库素材 |
-| get_motion_source | 生成可编辑的本地工作副本 |
+| get_motion_source | 生成可编辑的本地工作副本，返回 directory 和 workspaceId |
+| render_workspace | 保存工作副本当前内容并提交渲染，返回任务 ID |
 | render_motion | 提交单项渲染，返回任务 ID |
 | get_render_task | 根据任务 ID 获取状态、错误或成品绝对路径 |
 | get_render_queue | 获取全局并发上限、已占用名额和排队任务数 |
@@ -67,6 +68,12 @@ wails3 dev
 | retry_render_task | 手动重新提交失败任务 |
 
 示例输入为 `{"id":"data.counter","value":9999,"format":"webm","orientation":"landscape"}`。任务记录与输出默认位于用户配置目录下的 Motion 文件夹，启动参数 `-data` 可指定目录。
+
+### 修改源码后交回 MCP 渲染
+
+1. 调用 `get_motion_source`，例如 `{"id":"data.counter","orientation":"portrait","duration":2}`。保存返回的 `workspaceId`，在 `directory` 下修改 HTML、脚本或本地资源。
+2. 保存文件后调用 `render_workspace`，例如 `{"workspaceId":"<返回的 ID>","format":"mov","fps":30}`。可选的 `outputDir` 为本机已有可写目录的绝对路径。格式、帧率和输出目录默认沿用获取副本时的设置，画幅、内容和时长由编辑后的工程决定。
+3. 使用返回的任务 ID 调用 `get_render_task`。每次提交都有独立快照；返回任务 ID 后继续编辑或移走副本，已提交的任务与重试仍使用原快照。旧版本导出的目录仍可独立渲染；通过 MCP 交回时，请先获取带 ID 的副本并复制所需编辑。
 
 `render_batch` 示例使用一个公共输出格式，第二项单独指定竖屏。
 

@@ -12,13 +12,8 @@ import (
 	"testing"
 )
 
-func TestBatchQueueLifecycle(t *testing.T) {
-	ctx := context.Background()
-	s, err := openStudio(ctx, t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.db.Close() })
+func mockRenderEnvironment(t *testing.T) {
+	t.Helper()
 	bin := t.TempDir()
 	for _, name := range []string{"node", "ffmpeg", "ffprobe", "hyperframes"} {
 		if runtime.GOOS == "windows" {
@@ -30,6 +25,16 @@ func TestBatchQueueLifecycle(t *testing.T) {
 	}
 	t.Setenv("PATH", bin)
 	t.Setenv("HYPERFRAMES_BROWSER_PATH", filepath.Join(bin, "browser"))
+}
+
+func TestBatchQueueLifecycle(t *testing.T) {
+	ctx := context.Background()
+	s, err := openStudio(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.db.Close() })
+	mockRenderEnvironment(t)
 	task := RenderOptions{ID: "data.counter"}
 	_, err = s.SubmitBatch(BatchInput{Tasks: []RenderOptions{task, {ID: "missing"}}})
 	if err == nil || !strings.Contains(err.Error(), "tasks[1]") {

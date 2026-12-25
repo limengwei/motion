@@ -59,7 +59,7 @@ func TestPackSubmissionAndReview(t *testing.T) {
 	if _, err = s.resolve(&invalid); err == nil {
 		t.Fatal("unknown params accepted")
 	}
-	queued, err := json.Marshal(queuedRender{o, o.revision})
+	queued, err := json.Marshal(queuedRender{RenderOptions: o, Revision: o.revision})
 	if err != nil {
 		t.Fatal(err)
 	}

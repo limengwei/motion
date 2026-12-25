@@ -42,10 +42,8 @@ func (s *Studio) serve(ctx context.Context) error {
 	registerTool(server, "search_motion", "搜索可用的本地动效", func(p SearchInput) (map[string][]Template, error) {
 		return map[string][]Template{"items": s.searchMCP(p)}, nil
 	})
-	registerTool(server, "get_motion_source", "生成独立的可编辑源码工作副本", func(p RenderOptions) (map[string]string, error) {
-		dir, err := s.ExportSource(p)
-		return map[string]string{"directory": dir}, err
-	})
+	registerTool(server, "get_motion_source", "生成可编辑的源码副本，返回 directory 和持久化的 workspaceId", s.createWorkspace)
+	registerTool(server, "render_workspace", "保存当前工作副本的源码快照并提交异步渲染", s.submitWorkspace)
 	registerTool(server, "render_motion", "提交异步渲染并立即返回任务 ID", func(o RenderOptions) (Task, error) { return s.submit(o, "mcp") })
 	registerTool(server, "get_render_task", "查询状态、成品绝对路径和错误", func(p TaskInput) (Task, error) { return s.Status(p.ID) })
 	registerTool(server, "get_render_queue", "查看渲染并发上限、已占用名额和等待任务数", func(struct{}) (QueueOverview, error) { return s.RenderQueue() })
