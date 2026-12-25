@@ -80,6 +80,16 @@ function preview(item:Template,play:boolean,editing=false){
 const detailFrame=ref<HTMLIFrameElement>()
 function control(cmd:'pause'|'play'|'replay'){detailFrame.value?.contentWindow?.postMessage(cmd,'*')}
 async function refresh(){try{checks.value=await Environment()??{}}catch(e){problem.value=String(e)}}
+const installGuide=computed(()=>{
+ const absent=(name:string)=>!checks.value[name]
+ const guide:{name:string,url:string,command:string,note?:string}[]=[]
+ if(absent('node'))guide.push({name:'Node.js',url:'https://nodejs.org/',command:'winget install OpenJS.NodeJS.LTS'})
+ if(absent('ffmpeg')||absent('ffprobe'))guide.push({name:'FFmpeg 与 FFprobe',url:'https://ffmpeg.org/download.html',command:'winget install Gyan.FFmpeg'})
+ if(absent('HyperFrames'))guide.push({name:'HyperFrames CLI',url:'https://github.com/heygen-com/hyperframes',command:'npm install --global hyperframes@0.10.69'})
+ if(absent('Chromium'))guide.push({name:'Chrome',url:'https://www.google.com/chrome/',command:'winget install Google.Chrome',note:'或设置 HYPERFRAMES_BROWSER_PATH 指向已安装的浏览器'})
+ return guide
+})
+async function copyCommand(text:string){try{await navigator.clipboard.writeText(text)}catch{problem.value='复制失败，请手动选择命令'}}
 let timer:ReturnType<typeof setTimeout>
 async function poll(id:string){try{task.value=await Status(id);if(isActive(task.value.state))timer=setTimeout(()=>poll(id),700)}catch(e){problem.value=String(e)}}
 async function run(action:'source'|'render'){
@@ -108,7 +118,9 @@ onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEv
 </template>
 <template v-else-if="page==='review'"><div class="heading"><h1>更新审批</h1></div><p v-if="!pending.length">没有待审批的更新</p><section v-for="p in pending" :key="p.pending"><h2>{{p.name}}</h2><p>{{p.id}} · 当前 {{p.active.slice(0,8)}} → 待审 {{p.pending.slice(0,8)}}</p><div class="comparison"><figure v-for="version in [{label:'当前版本',rev:p.active},{label:'待审版本',rev:p.pending}]" :key="version.rev"><figcaption>{{version.label}}</figcaption><div class="frame" :class="orientation"><iframe sandbox="allow-scripts" :title="version.label" :src="packURL(p.id,version.rev)+'?play=1'"></iframe></div></figure></div><p style="overflow-wrap:anywhere">{{p.directory}}</p><button @click="review(p,false)">拒绝</button> <button @click="review(p,true)">批准使用此版本</button></section></template>
 <HistoryView v-else-if="page==='history'" :templates="items" @removed="id => { if (task?.id === id) task = undefined }" />
-<template v-else><div class="heading"><h1>运行设置</h1></div><QueueSettings/><div class="heading"><h2>运行环境</h2><button @click="refresh">重新检测</button></div><div class="env" v-for="(value,key) in checks" :key="key"><b>{{key}}</b><code>{{value||'未检测到'}}</code></div><p>手动安装缺失工具后重新检测。可用 MOTION_HYPERFRAMES_CLI 和 HYPERFRAMES_BROWSER_PATH 指定路径。</p></template>
+<template v-else><div class="heading"><h1>运行设置</h1></div><QueueSettings/><div class="heading"><h2>运行环境</h2><button @click="refresh">重新检测</button></div><div class="env" v-for="(value,key) in checks" :key="key"><b>{{key}}</b><code>{{value||'未检测到'}}</code></div>
+<section v-if="installGuide.length" class="install"><h3>缺少渲染依赖</h3><p>应用不会自动下载或安装依赖。按引导手动安装后点击「重新检测」。</p><div v-for="g in installGuide" :key="g.name" class="install-row"><a :href="g.url" target="_blank" rel="noreferrer">{{g.name}}</a><code>{{g.command}}</code><button @click="copyCommand(g.command)">复制</button><small v-if="g.note">{{g.note}}</small></div></section>
+<p>可用 MOTION_HYPERFRAMES_CLI 和 HYPERFRAMES_BROWSER_PATH 指定已安装工具的路径。</p></template>
 <p role="alert" v-if="problem" class="error">{{problem}}</p>
 </main><article v-if="active && (page==='library'||page==='detail')"><div class="heading"><h2>{{page==='detail'?'素材参数':active.name}}</h2><button v-if="page==='library'" aria-label="关闭详情" @click="closePanel">×</button></div>
 <template v-if="page==='library'"><div class="frame" :class="orientation"><iframe sandbox="allow-scripts" :title="active.name" :src="preview(active,true,true)"></iframe></div><p>{{active.description}}</p><button @click="openDetail(active)">打开详情页</button></template>
@@ -129,6 +141,8 @@ onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEv
 .preview-checker .frame { background: repeating-conic-gradient(#343b42 0% 25%, #282e34 0% 50%) 0 0 / 20px 20px; }
 .detail-preview { width: min(100%, calc(72vh * 16 / 9)); margin-inline: auto; }
 .toolbar .spacer { flex: 1 1 auto; }
+.install-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; flex-wrap: wrap; }
+.install-row code { flex: 1 1 auto; }
 .detail-preview.portrait { width: min(100%, calc(72vh * 9 / 16)); }
 .comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.comparison figure{margin:0}.comparison figcaption{margin-bottom:6px;color:#aab7c0}
 </style>
