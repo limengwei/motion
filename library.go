@@ -742,8 +742,28 @@ type SearchResult struct {
 }
 
 func (s *Studio) searchMCP(in SearchInput) []SearchResult {
+	// semantic 为语义检索预留：当前退化为与 query 合并后的多词 AND 关键词匹配。
+	var semanticWords []string
+	pool := s.Search(in.Query)
+	if in.Semantic != "" {
+		semanticWords = strings.Fields(strings.ToLower(in.Query + " " + in.Semantic))
+		pool = s.Search("")
+	}
 	results := []SearchResult{}
-	for _, t := range s.Search(in.Query) {
+	for _, t := range pool {
+		if semanticWords != nil {
+			haystack := strings.ToLower(t.Name + " " + t.ID + " " + t.Category + " " + t.Description + " " + t.CatalogID + " " + strings.Join(t.Tags, " "))
+			matched := true
+			for _, word := range semanticWords {
+				if !strings.Contains(haystack, word) {
+					matched = false
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
+		}
 		if in.Category != "" && t.Category != in.Category || in.Transparent != nil && *in.Transparent != t.Transparent || in.Favorite != nil && *in.Favorite != t.Favorite {
 			continue
 		}
