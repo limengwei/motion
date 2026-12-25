@@ -27,20 +27,21 @@ import (
 var source embed.FS
 
 type Template struct {
-	Transparent bool     `json:"transparent"`
-	Loop        bool     `json:"loop"`
-	Revision    string   `json:"revision,omitempty"`
-	Tags        []string `json:"tags,omitempty"`
-	CatalogID   string   `json:"catalogId,omitempty"`
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Category    string   `json:"category"`
-	Description string   `json:"description"`
-	Duration    float64  `json:"duration"`
-	Color       string   `json:"color"`
-	Text        string   `json:"text"`
-	Subtitle    string   `json:"subtitle,omitempty"`
-	Value       float64  `json:"value,omitempty"`
+	Previews    map[string]StillPaths `json:"previews,omitempty"`
+	Transparent bool                  `json:"transparent"`
+	Loop        bool                  `json:"loop"`
+	Revision    string                `json:"revision,omitempty"`
+	Tags        []string              `json:"tags,omitempty"`
+	CatalogID   string                `json:"catalogId,omitempty"`
+	ID          string                `json:"id"`
+	Name        string                `json:"name"`
+	Category    string                `json:"category"`
+	Description string                `json:"description"`
+	Duration    float64               `json:"duration"`
+	Color       string                `json:"color"`
+	Text        string                `json:"text"`
+	Subtitle    string                `json:"subtitle,omitempty"`
+	Value       float64               `json:"value,omitempty"`
 }
 type RenderOptions struct {
 	revision string
@@ -68,16 +69,19 @@ type Task struct {
 	Detail string `json:"detail"`
 }
 type Studio struct {
-	packMu      sync.RWMutex
-	packs       map[string]installedPack
-	queueMu     sync.Mutex
-	active      map[string]context.CancelFunc
-	concurrency int
-	db          *sql.DB
-	root        string
-	items       []Template
-	wake        chan struct{}
-	Endpoint    string
+	stillWake       chan struct{}
+	stillSlot       chan struct{}
+	builtinRevision string
+	packMu          sync.RWMutex
+	packs           map[string]installedPack
+	queueMu         sync.Mutex
+	active          map[string]context.CancelFunc
+	concurrency     int
+	db              *sql.DB
+	root            string
+	items           []Template
+	wake            chan struct{}
+	Endpoint        string
 }
 
 func openStudio(ctx context.Context, root string) (*Studio, error) {
@@ -94,6 +98,9 @@ func openStudio(ctx context.Context, root string) (*Studio, error) {
 	}
 	db.SetMaxOpenConns(1)
 	s := &Studio{db: db, root: root, wake: make(chan struct{}, 1), active: make(map[string]context.CancelFunc)}
+	s.stillWake = make(chan struct{}, 1)
+	s.stillSlot = make(chan struct{}, 1)
+	s.builtinRevision = builtinPreviewRevision()
 	raw, err := source.ReadFile("studio/templates.json")
 	if err == nil {
 		err = json.Unmarshal(raw, &s.items)
@@ -142,6 +149,7 @@ func (s *Studio) Search(query string) []Template {
 	sort.Slice(imported, func(i, j int) bool { return imported[i].ID < imported[j].ID })
 	for _, item := range all {
 		if strings.Contains(strings.ToLower(item.Name+" "+item.ID+" "+item.Category+" "+item.Description+" "+item.CatalogID+" "+strings.Join(item.Tags, " ")), q) {
+			item.Previews = s.defaultStills(item)
 			out = append(out, item)
 		}
 	}
@@ -322,8 +330,23 @@ func (s *Studio) render(ctx context.Context, id string, input queuedRender) (str
 		return "", err
 	}
 	out := filepath.Join(outdir, "."+id+"-"+uuid.NewString()+".partial."+o.Format)
-	binary := cli()
 	args := []string{"render", dir, "--output", out, "--format", o.Format, "--fps", fmt.Sprint(o.FPS), "--workers", "1"}
+	cmd := hyperframesCommand(ctx, args...)
+	log, err := os.Create(filepath.Join(dir, "render.log"))
+	if err != nil {
+		return "", err
+	}
+	defer log.Close()
+	cmd.Stdout = log
+	cmd.Stderr = log
+	if err = cmd.Run(); err != nil {
+		os.Remove(out)
+		return "", fmt.Errorf("%w · %s", err, log.Name())
+	}
+	return out, nil
+}
+func hyperframesCommand(ctx context.Context, args ...string) *exec.Cmd {
+	binary := cli()
 	if strings.HasSuffix(strings.ToLower(binary), ".mjs") {
 		args = append([]string{binary}, args...)
 		binary = "node"
@@ -340,18 +363,7 @@ func (s *Studio) render(ctx context.Context, id string, input queuedRender) (str
 		}
 	}
 	cmd.Env = append(os.Environ(), "HYPERFRAMES_NO_TELEMETRY=1", "HYPERFRAMES_BROWSER_PATH="+browser())
-	log, err := os.Create(filepath.Join(dir, "render.log"))
-	if err != nil {
-		return "", err
-	}
-	defer log.Close()
-	cmd.Stdout = log
-	cmd.Stderr = log
-	if err = cmd.Run(); err != nil {
-		os.Remove(out)
-		return "", fmt.Errorf("%w · %s", err, log.Name())
-	}
-	return out, nil
+	return cmd
 }
 func gsapAsset() ([]byte, error) {
 	return assets.ReadFile("frontend/dist/motion/data.counter/landscape/gsap.min.js")
@@ -385,8 +397,22 @@ func (o RenderOptions) presetName() string {
 	}
 	return *o.Preset
 }
-func (s *Studio) searchMCP(in SearchInput) []Template {
-	results := []Template{}
+
+type SearchResult struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Category    string  `json:"category"`
+	CatalogID   string  `json:"catalogId,omitempty"`
+	Description string  `json:"description"`
+	Duration    float64 `json:"duration"`
+	Transparent bool    `json:"transparent"`
+	Loop        bool    `json:"loop"`
+	CoverPath   string  `json:"coverPath,omitempty"`
+	SheetPath   string  `json:"sheetPath,omitempty"`
+}
+
+func (s *Studio) searchMCP(in SearchInput) []SearchResult {
+	results := []SearchResult{}
 	for _, t := range s.Search(in.Query) {
 		if in.Category != "" && t.Category != in.Category || in.Transparent != nil && *in.Transparent != t.Transparent {
 			continue
@@ -403,7 +429,8 @@ func (s *Studio) searchMCP(in SearchInput) []Template {
 				continue
 			}
 		}
-		results = append(results, t)
+		p := t.Previews[in.Orientation]
+		results = append(results, SearchResult{ID: t.ID, Name: t.Name, Category: t.Category, CatalogID: t.CatalogID, Description: t.Description, Duration: t.Duration, Transparent: t.Transparent, Loop: t.Loop, CoverPath: p.Cover, SheetPath: p.Sheet})
 	}
 	return results
 }

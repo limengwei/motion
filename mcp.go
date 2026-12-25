@@ -2,14 +2,18 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"net"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 )
 
 type SearchInput struct {
+	Orientation string `json:"orientation,omitempty"`
 	Query       string `json:"query,omitempty"`
 	Category    string `json:"category,omitempty"`
 	Tag         string `json:"tag,omitempty"`
@@ -40,9 +44,16 @@ func (s *Studio) serve(ctx context.Context) error {
 	registerTool(server, "propose_motion_update", "提交已有素材的更新，等待桌面审批", func(p PackInput) (PackReceipt, error) { return s.importPack(p.Directory, true) })
 	registerTool(server, "get_motion_manifest", "读取已入库 v1 素材的元数据及参数定义", func(p TaskInput) (map[string]any, error) { return s.Manifest(p.ID) })
 	registerTool(server, "get_motion_presets", "按名称列出模板的内置风格预设和覆盖值", func(p TaskInput) (map[string]map[string]any, error) { return s.Presets(p.ID) })
-	registerTool(server, "search_motion", "搜索可用的本地动效", func(p SearchInput) (map[string][]Template, error) {
-		return map[string][]Template{"items": s.searchMCP(p)}, nil
+	registerTool(server, "search_motion", "搜索可用的本地动效及指定画幅已就绪的封面与拼图路径", func(p SearchInput) (map[string][]SearchResult, error) {
+		if p.Orientation == "" {
+			p.Orientation = "landscape"
+		}
+		if p.Orientation != "landscape" && p.Orientation != "portrait" {
+			return nil, errors.New("未知画幅")
+		}
+		return map[string][]SearchResult{"items": s.searchMCP(p)}, nil
 	})
+	mcp.AddTool(server, &mcp.Tool{Name: "preview_motion", Description: "获取指定动效的 WebP 封面或六帧拼图，可传预设和临时参数。kind 默认 sheet，可选 cover。"}, s.previewMotion)
 	registerTool(server, "get_motion_source", "生成可编辑的源码副本，返回 directory 和持久化的 workspaceId", s.createWorkspace)
 	registerTool(server, "render_workspace", "保存当前工作副本的源码快照并提交异步渲染", s.submitWorkspace)
 	registerTool(server, "render_motion", "提交异步渲染并立即返回任务 ID", func(o RenderOptions) (Task, error) { return s.submit(o, "mcp") })
@@ -55,6 +66,13 @@ func (s *Studio) serve(ctx context.Context) error {
 	registerTool(server, "retry_render_task", "重新提交已失败的任务", func(p TaskInput) (Task, error) { return s.RetryTask(p.ID) })
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil)
 	mux := http.NewServeMux()
+	mux.HandleFunc("/stills/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != listener.Addr().String() {
+			http.Error(w, "local only", 403)
+			return
+		}
+		s.serveStill(w, r)
+	})
 	mux.HandleFunc("/preview/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != listener.Addr().String() {
 			http.Error(w, "local only", 403)
@@ -74,4 +92,60 @@ func (s *Studio) serve(ctx context.Context) error {
 	go func() { <-ctx.Done(); httpServer.Close() }()
 	go httpServer.Serve(listener)
 	return nil
+}
+
+func (s *Studio) previewMotion(ctx context.Context, req *mcp.CallToolRequest, p PreviewInput) (*mcp.CallToolResult, any, error) {
+	if p.Kind == "" {
+		p.Kind = "sheet"
+	}
+	if p.Kind != "cover" && p.Kind != "sheet" {
+		return nil, nil, errors.New("kind 应为 cover 或 sheet")
+	}
+	paths, err := s.ensureStills(ctx, p, p.Kind)
+	if err != nil {
+		return nil, nil, err
+	}
+	path := paths.Sheet
+	if p.Kind == "cover" {
+		path = paths.Cover
+	}
+	if err := checkWebP(path); err != nil {
+		return nil, nil, err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: data, MIMEType: "image/webp"}}}, nil, nil
+}
+
+func (s *Studio) serveStill(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/stills/"), "/")
+	if len(parts) != 4 || (parts[2] != "portrait" && parts[2] != "landscape") || (parts[3] != "cover.webp" && parts[3] != "sheet.webp") {
+		http.NotFound(w, r)
+		return
+	}
+	id, rev := parts[0], parts[1]
+	if builtinSlots[id] != "" && rev == "builtin" {
+		rev = ""
+	} else if p, ok := s.installed(id); !ok || rev != p.state.Active {
+		http.NotFound(w, r)
+		return
+	}
+	paths := s.stillPaths(id, rev, parts[2], "default")
+	path := paths.Cover
+	if parts[3] == "sheet.webp" {
+		path = paths.Sheet
+	}
+	if path == "" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/webp")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeFile(w, r, path)
 }

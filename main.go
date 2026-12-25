@@ -38,6 +38,11 @@ func main() {
 		log.Fatal(err)
 	}
 	workerDone := make(chan struct{})
+	stillsDone := make(chan struct{})
+	go func() {
+		defer close(stillsDone)
+		studio.prepareStills(ctx)
+	}()
 	go func() {
 		defer close(workerDone)
 		studio.worker(ctx)
@@ -45,6 +50,7 @@ func main() {
 	defer func() {
 		stop()
 		<-workerDone
+		<-stillsDone
 		studio.db.Close()
 	}()
 	if *headless {

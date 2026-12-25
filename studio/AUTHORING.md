@@ -75,6 +75,8 @@ studio/packs/text.line-mask/
 
 `motion.js` 建立默认暂停的 GSAP 时间线并注册到 `window.__timelines.motion`。将时间线的总长设为 `settings.duration`。同一时间点应能重复定位到同一画面。用 `?poster=1` 定位代表帧，`?play=1` 为桌面预览循环播放。透明素材的页面和画布保留透明底色，棋盘格仅用于查看效果。
 
+可随包提供 `preview/landscape/cover.webp`、`preview/landscape/sheet.webp` 以及 `portrait/` 下的同名文件。每张应能解码为静态 WebP，最大 12 MiB、16 兆像素。建议封面使用 640 × 360 或 360 × 640，拼图按时间先后从左到右排列为三列两行。入库后会自动补齐缺图。调整预设或参数时，系统从实际时间线重新取帧。
+
 ## 校验和试渲染
 
 风格预设使用 `presets/<名称>.json`。文件内容是参数覆盖对象，例如参考包的 [warm.json](examples/data.counter/presets/warm.json)。为自定义文案、数据、图片等内容字段标注 `"x-role":"content"`，以便入库时检查预设。在没有角色标注时，`text`、`title`、`subtitle`、`value`、`image`、`data` 按内容字段处理。预设可覆盖样式、布局和动画字段。桌面与 MCP 均按「模板默认值 → 风格预设 → 批次公共参数 → 单项参数」的顺序合并。

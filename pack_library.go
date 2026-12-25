@@ -100,6 +100,10 @@ func (s *Studio) savePack(m pack.Manifest, st packState) error {
 		return err
 	}
 	s.packs[m.ID] = installedPack{st, m}
+	select {
+	case s.stillWake <- struct{}{}:
+	default:
+	}
 	return nil
 }
 func (s *Studio) installed(id string) (installedPack, bool) {
@@ -159,6 +163,12 @@ func validatePack(dir string) (pack.Manifest, error) {
 		return m, err
 	}
 	for _, orientation := range []string{"landscape", "portrait"} {
+		for _, kind := range []string{"cover", "sheet"} {
+			err := checkWebP(filepath.Join(dir, "preview", orientation, kind+".webp"))
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return m, err
+			}
+		}
 		if _, err := pack.HTML(dir, m, orientation, "1080p", "", nil, 0); err != nil {
 			return m, err
 		}

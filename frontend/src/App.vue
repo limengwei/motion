@@ -65,6 +65,9 @@ function closePanel(){
  page.value='library'
 }
 function packURL(id:string,revision:string){return (checks.value.MCP??'').replace(/\/mcp$/,'')+'/preview/'+id+'/'+revision+'/'+orientation.value+'/index.html'}
+function coverURL(item:Template){
+ return (checks.value.MCP??'').replace(/\/mcp$/,'')+'/stills/'+item.id+'/'+(item.revision||'builtin')+'/'+orientation.value+'/cover.webp'
+}
 function preview(item:Template,play:boolean,editing=false){
  const q=new URLSearchParams(play?{play:'1'}:{poster:'1'})
  if(item.revision){
@@ -93,7 +96,7 @@ onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEv
 <main><button class="nav-toggle" aria-controls="navigation" :aria-expanded="!navCollapsed" @click="navCollapsed=!navCollapsed">{{navCollapsed?'展开导航':'收起导航'}}</button><template v-if="page==='library'"><div class="heading"><h1>动效素材库</h1><input v-model="query" type="search" placeholder="搜索动效、分类…" aria-label="搜索动效"></div>
 <div class="toolbar"><button @click="importPack">导入素材包</button><span>{{category}} · {{filtered.length}} 款</span><PreviewControls v-model:orientation="orientation" v-model:background="background" /><input v-model="zoom" type="range" min="190" max="360" aria-label="卡片缩放"></div>
 <div class="grid" :style="{'--size':zoom+'px'}"><button class="card" v-for="item in filtered" :key="item.id" @mouseenter="hovering=item.id" @mouseleave="hovering=''" @click="select(item)" @dblclick="openDetail(item)">
-<div class="frame" :class="orientation"><iframe sandbox="allow-scripts" tabindex="-1" :title="item.name" :src="preview(item,hovering===item.id)"></iframe></div><section><b>{{item.name}}</b><span>{{item.category}} · {{item.duration}} s</span></section></button></div>
+<div class="frame card-preview" :class="orientation"><iframe v-if="hovering===item.id" sandbox="allow-scripts" tabindex="-1" :title="item.name" :src="preview(item,true)"></iframe><img v-else-if="checks.MCP && item.previews?.[orientation]?.cover" :src="coverURL(item)" alt="" loading="lazy"><span v-else>悬停预览</span></div><section><b>{{item.name}}</b><span>{{item.category}} · {{item.duration}} s</span></section></button></div>
 <p v-if="!filtered.length">没有匹配的动效</p></template>
 <template v-else-if="page==='detail' && active">
   <div class="heading"><h1>{{active.name}}</h1><button @click="page='library'">返回素材库</button></div>
@@ -115,6 +118,8 @@ onUnmounted(()=>{clearTimeout(timer);clearInterval(refreshTimer);window.removeEv
 <button class="primary" :disabled="busy || !validFPS || (!!active.revision && !packValid)" @click="run('render')">渲染导出</button><button :disabled="busy || !validFPS || (!!active.revision && !packValid)" @click="run('source')">获取源码副本</button><p v-if="output">{{output}}</p>
 <div v-if="task" aria-live="polite"><b>{{stateLabel[task.state]}}</b><p>{{task.output||task.detail}}</p></div></article></div></template>
 <style scoped>
+.card-preview { display: grid; place-items: center; }
+.card-preview img { width: 100%; height: 100%; object-fit: contain; }
 .nav-toggle { margin-bottom: 12px; font-size: 12px; }
 .toolbar { flex-wrap: wrap; }
 .preview-dark .frame { background: #14181d; }

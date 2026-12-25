@@ -79,6 +79,11 @@ export interface RenderOptions {
     "subtitle"?: string | null;
 }
 
+export interface StillPaths {
+    "cover"?: string;
+    "sheet"?: string;
+}
+
 export interface Task {
     "id": string;
     "state": string;
@@ -87,6 +92,7 @@ export interface Task {
 }
 
 export interface Template {
+    "previews"?: { [_ in string]?: StillPaths } | null;
     "transparent": boolean;
     "loop": boolean;
     "revision"?: string;

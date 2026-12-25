@@ -8,6 +8,7 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/mono0x/trash v0.1.0
 	github.com/wailsapp/wails/v3 v3.1.0
+	golang.org/x/image v0.45.0
 	modernc.org/sqlite v1.44.3
 )
 

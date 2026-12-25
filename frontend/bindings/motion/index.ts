@@ -16,6 +16,7 @@ export type {
     QueueOverview,
     RenderDefaults,
     RenderOptions,
+    StillPaths,
     Task,
     Template
 } from "./models.js";
