@@ -1,11 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/draw"
+	"image/png"
 	"io"
 	"io/fs"
 	"log"
@@ -202,13 +206,11 @@ func (s *Studio) captureStills(ctx context.Context, dir, cache string, o RenderO
 		return errors.New("HyperFrames 没有输出关键帧")
 	}
 	// Very short compositions can have fewer distinct timestamps; repeat their nearest frame.
+	// Chrome saves fully opaque frames as RGB while others keep alpha; a mixed sequence makes
+	// ffmpeg renegotiate its filter graph and drop selected frames. Normalize every still.
 	for i := range 6 {
 		src := files[(i*(len(files)-1)+2)/5]
-		data, err := os.ReadFile(src)
-		if err != nil {
-			return err
-		}
-		if err = os.WriteFile(filepath.Join(frames, fmt.Sprintf("still-%d.png", i)), data, 0600); err != nil {
+		if err := writeStill(filepath.Join(frames, fmt.Sprintf("still-%d.png", i)), src); err != nil {
 			return err
 		}
 	}
@@ -246,6 +248,28 @@ func (s *Studio) captureStills(ctx context.Context, dir, cache string, o RenderO
 		}
 	}
 	return nil
+}
+
+func writeStill(dst, src string) error {
+	raw, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	img, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	if _, ok := img.(*image.NRGBA); !ok {
+		converted := image.NewNRGBA(img.Bounds())
+		draw.Draw(converted, converted.Bounds(), img, image.Point{}, draw.Src)
+		img = converted
+	}
+	file, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	return png.Encode(file, img)
 }
 
 func checkWebP(path string) error {
